@@ -3,7 +3,7 @@
 import { HStack, Image, Spacer, Text, VStack, Widget } from "scripting"
 import type { UiSettings } from "../settings"
 import { buildUsageStat, formatFlowMB, type CarrierData } from "../telecomApi"
-import { CARD_BG, FG, SUB, TelecomLogo, WIDGET_BG, metricThemes } from "../theme"
+import { FG, FrostedCard, ORANGE, SUB, TelecomLogo, WIDGET_BG } from "../theme"
 import { LargeLayout, MediumLayout } from "./medium"
 import { SmallLayout } from "./small"
 
@@ -12,31 +12,21 @@ export function WidgetStatusCard(props: {
   message: string
   isError?: boolean
 }) {
-  const accent = props.isError ? metricThemes.danger : metricThemes.fee
   return (
     <VStack
       alignment="center"
-      spacing={8}
-      padding={{ top: 14, leading: 14, bottom: 14, trailing: 14 }}
+      spacing={0}
+      padding={{ horizontal: 14, vertical: 12 }}
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
       widgetBackground={WIDGET_BG}
     >
       <Spacer />
-      <VStack
-        alignment="center"
-        spacing={6}
-        padding={{ top: 12, leading: 14, bottom: 12, trailing: 14 }}
-        frame={{ minWidth: 0, maxWidth: "infinity" }}
-        background={{
-          style: CARD_BG,
-          shape: { type: "rect", cornerRadius: 16, style: "continuous" },
-        }}
-      >
+      <FrostedCard cornerRadius={13} padding={{ horizontal: 12, vertical: 12 }} spacing={6} alignment="center">
         <HStack alignment="center" spacing={6}>
           {props.isError ? (
-            <Image systemName="exclamationmark.triangle.fill" font={16} foregroundStyle={accent.tint} />
+            <Image systemName="exclamationmark.triangle.fill" font={15} foregroundStyle={ORANGE} />
           ) : (
-            <TelecomLogo size={22} />
+            <TelecomLogo size={20} />
           )}
           <Text font={13} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
             {props.title}
@@ -51,7 +41,7 @@ export function WidgetStatusCard(props: {
         >
           {props.message}
         </Text>
-      </VStack>
+      </FrostedCard>
       <Spacer />
     </VStack>
   )
@@ -106,7 +96,6 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   const totalFlowValueText = `${totalFmt.balance}${totalFmt.unit}`
   const totalFlowTotalText = totalStat.total > 0 ? `/ ${totalAllFmt.balance}${totalAllFmt.unit}` : ""
 
-  // 小号
   if (Widget.family === "systemSmall") {
     return (
       <SmallLayout

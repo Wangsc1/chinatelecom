@@ -2,7 +2,7 @@
 
 import { safeGetBoolean, safeGetObject, safeSet, safeSetBoolean } from "./storage"
 
-export const APP_VERSION = "1.0.0"
+export const APP_VERSION = "1.1.0"
 export const REPO_OWNER = "Wangsc1"
 export const REPO_NAME = "chinatelecom"
 export const REPO_BRANCH = "main"
