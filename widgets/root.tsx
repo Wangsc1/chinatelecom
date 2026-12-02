@@ -1,9 +1,9 @@
-// widgets/root.tsx — 小组件统一渲染分发与状态卡片
+// widgets/root.tsx — 小组件统一渲染分发（含桌面小/中/大号与锁屏小组件）
 
-import { HStack, Image, Spacer, Text, VStack, Widget } from "scripting"
+import { AccessoryWidgetBackground, HStack, Image, Spacer, Text, VStack, Widget, ZStack } from "scripting"
 import type { UiSettings } from "../settings"
 import { buildUsageStat, formatFlowMB, type CarrierData } from "../telecomApi"
-import { FG, FrostedCard, ORANGE, SUB, TelecomLogo, WIDGET_BG } from "../theme"
+import { FG, ORANGE, SUB, SoftCard, TelecomLogo, WIDGET_BG } from "../theme"
 import { LargeLayout, MediumLayout } from "./medium"
 import { SmallLayout } from "./small"
 
@@ -12,6 +12,14 @@ export function WidgetStatusCard(props: {
   message: string
   isError?: boolean
 }) {
+  const family = String(Widget.family ?? "")
+  if (family.startsWith("accessory")) {
+    return (
+      <Text font={11} lineLimit={2} multilineTextAlignment="center">
+        {props.title}
+      </Text>
+    )
+  }
   return (
     <VStack
       alignment="center"
@@ -21,7 +29,7 @@ export function WidgetStatusCard(props: {
       widgetBackground={WIDGET_BG}
     >
       <Spacer />
-      <FrostedCard cornerRadius={13} padding={{ horizontal: 12, vertical: 12 }} spacing={6} alignment="center">
+      <SoftCard cornerRadius={13} padding={{ horizontal: 12, vertical: 12 }} spacing={6} alignment="center">
         <HStack alignment="center" spacing={6}>
           {props.isError ? (
             <Image systemName="exclamationmark.triangle.fill" font={15} foregroundStyle={ORANGE} />
@@ -37,11 +45,11 @@ export function WidgetStatusCard(props: {
           foregroundStyle={SUB}
           lineLimit={3}
           multilineTextAlignment="center"
-          minScaleFactor={0.8}
+          minimumScaleFactor={0.8}
         >
           {props.message}
         </Text>
-      </FrostedCard>
+      </SoftCard>
       <Spacer />
     </VStack>
   )
@@ -96,7 +104,62 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   const totalFlowValueText = `${totalFmt.balance}${totalFmt.unit}`
   const totalFlowTotalText = totalStat.total > 0 ? `/ ${totalAllFmt.balance}${totalAllFmt.unit}` : ""
 
-  if (Widget.family === "systemSmall") {
+  const family = String(Widget.family ?? "")
+
+  // 锁屏：圆形
+  if (family === "accessoryCircular") {
+    return (
+      <ZStack alignment="center">
+        <AccessoryWidgetBackground />
+        <VStack alignment="center" spacing={1}>
+          <Text font={8} foregroundStyle={SUB} lineLimit={1}>
+            电信
+          </Text>
+          <Text font={13} fontWeight="bold" monospacedDigit lineLimit={1} minimumScaleFactor={0.65} widgetAccentable>
+            {`¥${data.fee.balance}`}
+          </Text>
+          <Text font={8.5} monospacedDigit foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.7}>
+            {totalFlowValueText}
+          </Text>
+        </VStack>
+      </ZStack>
+    )
+  }
+
+  // 锁屏：单行
+  if (family === "accessoryInline") {
+    return (
+      <Text lineLimit={1}>
+        {`电信 ¥${data.fee.balance} · ${totalFlowValueText} · ${voiceValueText}`}
+      </Text>
+    )
+  }
+
+  // 锁屏：矩形
+  if (family === "accessoryRectangular") {
+    return (
+      <VStack alignment="leading" spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
+        <HStack alignment="center" spacing={4} frame={{ maxWidth: "infinity" }}>
+          <Text font={12} fontWeight="semibold" lineLimit={1}>
+            中国电信
+          </Text>
+          <Spacer />
+          <Text font={12} fontWeight="bold" monospacedDigit lineLimit={1} widgetAccentable>
+            {`¥${data.fee.balance}`}
+          </Text>
+        </HStack>
+        <Text font={11} monospacedDigit lineLimit={1}>
+          {`${totalFlowTitle} ${totalFlowValueText}`}
+        </Text>
+        <Text font={11} monospacedDigit foregroundStyle={SUB} lineLimit={1}>
+          {`${voiceTitle} ${voiceValueText} · ${data.updateTime}`}
+        </Text>
+      </VStack>
+    )
+  }
+
+  // 桌面小号
+  if (family === "systemSmall") {
     return (
       <SmallLayout
         style={smallCardStyle}
@@ -152,7 +215,7 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
     voiceRatio: voiceStat.ratio,
   }
 
-  if (Widget.family === "systemLarge" || Widget.family === "systemExtraLarge") {
+  if (family === "systemLarge" || family === "systemExtraLarge") {
     return <LargeLayout {...sharedProps} />
   }
 

@@ -2,7 +2,7 @@
 
 import { safeGetBoolean, safeGetObject, safeSet, safeSetBoolean } from "./storage"
 
-export const APP_VERSION = "1.2.2"
+export const APP_VERSION = "1.3.0"
 
 export const SETTINGS_KEY = "china_telecom"
 export const FULLSCREEN_KEY = `${SETTINGS_KEY}:ui:fullscreenPref`

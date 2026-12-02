@@ -1,64 +1,81 @@
-// theme.tsx — 中国电信原生视觉系统、官方矢量标志与通用精简控件
+// theme.tsx — 中国电信现代 iOS 视觉系统（通透渐变底 + 细描边玻璃卡 + 官方矢量标志）
 
-import { HStack, Image, RoundedRectangle, SVG, Text, VStack, Widget } from "scripting"
+import {
+  Button,
+  HStack,
+  Image,
+  ProgressView,
+  Rectangle,
+  RoundedRectangle,
+  SVG,
+  Text,
+  VStack,
+  Widget,
+  ZStack,
+} from "scripting"
+import { RefreshTelecomIntent } from "./app_intents"
 import { clamp01 } from "./telecomApi"
 
 export type DC = { light: string; dark: string }
 export const C = (light: string, dark: string): DC => ({ light, dark })
 
-// 小组件渐变底（浅色冰白→清蓝，深色石墨→深海蓝，柔和通透）
+// 极简通透画布渐变（浅色雪白→淡银蓝，深色深空石墨黑）
 export const WIDGET_BG = {
   light: {
     gradient: [
-      { color: "#FAFDFE", location: 0 },
-      { color: "#F2F8FC", location: 0.45 },
-      { color: "#DFEFFB", location: 0.78 },
-      { color: "#BDDCF6", location: 1 },
+      { color: "#FFFFFF", location: 0 },
+      { color: "#F6F8FB", location: 0.55 },
+      { color: "#EBF2FA", location: 1 },
     ],
-    startPoint: { x: 0.25, y: 0 },
-    endPoint: { x: 0.75, y: 1 },
+    startPoint: { x: 0.15, y: 0 },
+    endPoint: { x: 0.85, y: 1 },
   },
   dark: {
     gradient: [
-      { color: "#23262E", location: 0 },
-      { color: "#222732", location: 0.48 },
-      { color: "#253143", location: 0.78 },
-      { color: "#2C4C6B", location: 1 },
+      { color: "#1C2129", location: 0 },
+      { color: "#151921", location: 0.55 },
+      { color: "#0E1218", location: 1 },
     ],
-    startPoint: { x: 0.25, y: 0 },
-    endPoint: { x: 0.75, y: 1 },
+    startPoint: { x: 0.15, y: 0 },
+    endPoint: { x: 0.85, y: 1 },
   },
 } as any
 
-// 极简高对比文字与表面层级
-export const FG = C("#1C1C1E", "#FFFFFF")
-export const SUB = C("#5E6068", "#8E8E93")
-export const DIVIDER = C("rgba(0, 0, 0, 0.08)", "rgba(255, 255, 255, 0.10)")
-export const CARD_BG = C("rgba(255, 255, 255, 0.58)", "rgba(255, 255, 255, 0.08)")
-export const CARD_SOFT_BG = C("rgba(255, 255, 255, 0.42)", "rgba(255, 255, 255, 0.055)")
-export const TRANSPARENT_CARD_BG = C("rgba(255, 255, 255, 0.64)", "rgba(0, 0, 0, 0.44)")
-export const SEG_OFF = C("rgba(0, 0, 0, 0.11)", "rgba(255, 255, 255, 0.14)")
-export const TRANSPARENT_SEG_OFF = C("rgba(0, 0, 0, 0.18)", "rgba(255, 255, 255, 0.22)")
-export const TILE_BG = C("rgba(0, 0, 0, 0.035)", "rgba(255, 255, 255, 0.065)")
-export const PILL_BG = C("rgba(0, 0, 0, 0.06)", "rgba(255, 255, 255, 0.11)")
+// 文字与分隔线
+export const FG = C("#111827", "#F8FAFC")
+export const SUB = C("#64748B", "#94A3B8")
+export const TERTIARY = C("#94A3B8", "#64748B")
+export const DIVIDER = C("rgba(15, 23, 42, 0.075)", "rgba(255, 255, 255, 0.085)")
+export const PILL_BG = C("rgba(118, 118, 128, 0.12)", "rgba(142, 142, 147, 0.22)")
 
-// 克制的品牌与语义强调色
+// 玻璃表面与 0.6pt 细描边
+export const SURFACE_BG = C("rgba(255, 255, 255, 0.86)", "rgba(255, 255, 255, 0.068)")
+export const TRANSPARENT_SURFACE_BG = C("rgba(255, 255, 255, 0.68)", "rgba(15, 23, 42, 0.48)")
+export const SURFACE_BORDER = C("rgba(15, 23, 42, 0.07)", "rgba(255, 255, 255, 0.10)")
+
+// 柔和语义浅底色块
+export const SOFT_BG = {
+  blue: C("rgba(0, 122, 255, 0.10)", "rgba(10, 132, 255, 0.18)"),
+  green: C("rgba(52, 199, 89, 0.11)", "rgba(48, 209, 88, 0.17)"),
+  purple: C("rgba(124, 58, 237, 0.10)", "rgba(167, 139, 250, 0.17)"),
+  orange: C("rgba(255, 149, 0, 0.11)", "rgba(255, 159, 10, 0.17)"),
+  red: C("rgba(255, 59, 48, 0.11)", "rgba(255, 69, 58, 0.20)"),
+  gray: C("rgba(142, 142, 147, 0.12)", "rgba(142, 142, 147, 0.20)"),
+} as const
+
+// 语义强调色（Apple HIG 系统校准色）
 export const BLUE = C("#0055A6", "#4DA8FF")
-export const GREEN = C("#2E9E4F", "#7ED957")
-export const INDIGO = C("#5856D6", "#8E8CFF")
-export const ORANGE = C("#D9770B", "#FF9F0A")
-export const RED = C("#D93025", "#FF453A")
-
-export const BLUE_PILL_BG = C("rgba(0, 85, 166, 0.10)", "rgba(77, 168, 255, 0.18)")
-export const GREEN_PILL_BG = C("rgba(46, 158, 79, 0.12)", "rgba(126, 217, 87, 0.18)")
-export const RED_PILL_BG = C("rgba(217, 48, 37, 0.12)", "rgba(255, 69, 58, 0.20)")
+export const GREEN = C("#16A34A", "#30D158")
+export const INDIGO = C("#6D28D9", "#A78BFA")
+export const ORANGE = C("#EA580C", "#FF9F0A")
+export const RED = C("#DC2626", "#FF453A")
 
 export const metricThemes = {
-  fee: { tint: BLUE, icon: "yensign.circle.fill" },
-  flow: { tint: GREEN, icon: "antenna.radiowaves.left.and.right" },
-  flowDir: { tint: INDIGO, icon: "sparkles" },
-  voice: { tint: ORANGE, icon: "phone.fill" },
-  danger: { tint: RED, icon: "exclamationmark.triangle.fill" },
+  fee: { tint: BLUE, softBg: SOFT_BG.blue, icon: "yensign.circle.fill" },
+  flow: { tint: GREEN, softBg: SOFT_BG.green, icon: "antenna.radiowaves.left.and.right" },
+  flowDir: { tint: INDIGO, softBg: SOFT_BG.purple, icon: "sparkles" },
+  voice: { tint: ORANGE, softBg: SOFT_BG.orange, icon: "phone.fill" },
+  danger: { tint: RED, softBg: SOFT_BG.red, icon: "exclamationmark.triangle.fill" },
 } as const
 
 export type MetricTheme = (typeof metricThemes)[keyof typeof metricThemes]
@@ -80,7 +97,7 @@ export const TELECOM_SVG = {
 }
 
 export function TelecomLogo(props: { size?: number }) {
-  const size = props.size ?? 20
+  const size = props.size ?? 18
   return <SVG code={TELECOM_SVG} resizable frame={{ width: size, height: size }} />
 }
 
@@ -92,110 +109,89 @@ export function isTransparentMode(): boolean {
   }
 }
 
-export function surfaceCardFill(soft = false): DC {
-  if (isTransparentMode()) return TRANSPARENT_CARD_BG
-  return soft ? CARD_SOFT_BG : CARD_BG
+export function surfaceFill(custom?: DC): DC {
+  if (custom) return custom
+  return isTransparentMode() ? TRANSPARENT_SURFACE_BG : SURFACE_BG
 }
 
-export function segTrackFill(): DC {
-  return isTransparentMode() ? TRANSPARENT_SEG_OFF : SEG_OFF
-}
-
-// 两层磨砂卡：外层承接 RoundedRectangle 背景，内层承接 padding，彻底避免 Scripting 背景裁剪错位
-export function FrostedCard(props: {
+/** 细描边柔底玻璃卡片（对齐 scriptgit SoftCard，外层承接背景与 0.6pt 描边，内层承接边距） */
+export function SoftCard(props: {
   children: any
   cornerRadius?: number
-  padding?: { horizontal?: number; vertical?: number; top?: number; bottom?: number; leading?: number; trailing?: number }
+  bg?: DC
+  padding?: { horizontal?: number; vertical?: number; top?: number; bottom?: number; leading?: number; trailing?: number } | number
   spacing?: number
-  soft?: boolean
   alignment?: "leading" | "center" | "trailing"
   fillHeight?: boolean
 }) {
-  const radius = props.cornerRadius ?? 11
+  const radius = props.cornerRadius ?? 12
   const align = props.alignment ?? "leading"
   const frameAlign = align === "center" ? "center" : align === "trailing" ? "topTrailing" : "topLeading"
-  const pad = props.padding ?? { horizontal: 9, vertical: 7 }
+  const pad = props.padding ?? { horizontal: 10, vertical: 8 }
+  const outerFrame = props.fillHeight
+    ? { maxWidth: "infinity", maxHeight: "infinity", alignment: frameAlign as any }
+    : { maxWidth: "infinity", alignment: frameAlign as any }
+
   return (
     <VStack
-      frame={
-        props.fillHeight
-          ? { maxWidth: "infinity", maxHeight: "infinity", alignment: frameAlign as any }
-          : { maxWidth: "infinity", alignment: frameAlign as any }
+      frame={outerFrame}
+      background={<RoundedRectangle cornerRadius={radius} fill={surfaceFill(props.bg)} />}
+      overlay={
+        <RoundedRectangle
+          cornerRadius={radius}
+          stroke={{ shapeStyle: SURFACE_BORDER, strokeStyle: { lineWidth: 0.6 } }}
+        />
       }
-      background={<RoundedRectangle cornerRadius={radius} fill={surfaceCardFill(props.soft)} />}
     >
-      <VStack
-        alignment={align}
-        spacing={props.spacing ?? 4}
-        padding={pad}
-        frame={
-          props.fillHeight
-            ? { maxWidth: "infinity", maxHeight: "infinity", alignment: frameAlign as any }
-            : { maxWidth: "infinity", alignment: frameAlign as any }
-        }
-      >
+      <VStack alignment={align} spacing={props.spacing ?? 4} padding={pad} frame={outerFrame}>
         {props.children}
       </VStack>
     </VStack>
   )
 }
 
-// 精密分段进度条：零 GeometryReader，宽度自适应且视觉锐利（与 iOS 仪器风一致）
-export function SegBar(props: {
-  ratio: number
-  accent: DC
-  count?: number
-  height?: number
-  monochromeBody?: boolean
-}) {
-  const count = props.count ?? 12
-  const h = props.height ?? 3.5
-  const r = clamp01(props.ratio)
-  const lit = r <= 0 ? 0 : Math.max(1, Math.round(r * count))
-  const off = segTrackFill()
-  const radius = h * 0.35
-  const gap = Math.max(1.5, h * 0.45)
+export function ThinDivider() {
+  return <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", height: 0.5 }} />
+}
 
+/** iOS 原生平滑线性进度条 */
+export function LinearBar(props: { ratio: number; tint: DC }) {
+  const r = clamp01(props.ratio)
+  return <ProgressView value={r} total={1} progressViewStyle="linear" tint={props.tint} />
+}
+
+/** 顶栏可点击刷新时间 */
+export function HeaderRefreshButton(props: { time: string; sourceTag?: string; compact?: boolean }) {
+  const label =
+    !props.compact && props.sourceTag && props.sourceTag !== "实时"
+      ? `${props.time} · ${props.sourceTag}`
+      : props.time
   return (
-    <HStack spacing={gap}>
-      {Array.from({ length: count }, (_, i) => {
-        const fill =
-          i < lit
-            ? props.monochromeBody
-              ? i < lit - 1
-                ? FG
-                : props.accent
-              : props.accent
-            : off
-        return <RoundedRectangle key={String(i)} cornerRadius={radius} fill={fill} frame={{ maxWidth: "infinity", height: h }} />
-      })}
-    </HStack>
+    <Button intent={RefreshTelecomIntent(undefined)} buttonStyle="plain">
+      <HStack alignment="center" spacing={3} fixedSize>
+        <Image systemName="arrow.triangle.2.circlepath" font={props.compact ? 8.5 : 9.5} foregroundStyle={TERTIARY} />
+        <Text font={props.compact ? 9.5 : 10} monospacedDigit foregroundStyle={TERTIARY} lineLimit={1}>
+          {label}
+        </Text>
+      </HStack>
+    </Button>
   )
 }
 
-// 极简胶囊标签（外层背景 + 内层文字 padding）
-export function BadgePill(props: { text: string; color?: DC; bg?: DC; font?: number }) {
+/** 精致浅色胶囊标签 */
+export function StatusPill(props: { text: string; color: DC; bg: DC; font?: number }) {
   return (
-    <HStack
-      fixedSize={{ horizontal: true, vertical: true }}
-      background={<RoundedRectangle cornerRadius={5} fill={props.bg ?? PILL_BG} />}
-    >
+    <ZStack alignment="center" background={<RoundedRectangle cornerRadius={6} fill={props.bg} />} fixedSize>
       <Text
-        font={props.font ?? 10}
+        font={props.font ?? 9.5}
         fontWeight="semibold"
         monospacedDigit
-        foregroundStyle={props.color ?? SUB}
+        foregroundStyle={props.color}
         lineLimit={1}
-        fixedSize={{ horizontal: true, vertical: true }}
         padding={{ horizontal: 6, vertical: 2 }}
       >
         {props.text}
       </Text>
-    </HStack>
+    </ZStack>
   )
-}
-
-export function MetricDot(props: { color: DC; size?: number }) {
-  const s = props.size ?? 5.5
-  return <RoundedRectangle cornerRadius={s / 2} fill={props.color} frame={{ width: s, height: s }} />
 }
