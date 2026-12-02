@@ -2,10 +2,7 @@
 
 import { safeGetBoolean, safeGetObject, safeSet, safeSetBoolean } from "./storage"
 
-export const APP_VERSION = "1.1.0"
-export const REPO_OWNER = "Wangsc1"
-export const REPO_NAME = "chinatelecom"
-export const REPO_BRANCH = "main"
+export const APP_VERSION = "1.2.0"
 
 export const SETTINGS_KEY = "china_telecom"
 export const FULLSCREEN_KEY = `${SETTINGS_KEY}:ui:fullscreenPref`

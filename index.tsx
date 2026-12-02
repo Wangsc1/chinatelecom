@@ -1,7 +1,8 @@
-// index.tsx — 中国电信 App 仪表盘与设置页（极简原生 iOS 风格）
+// index.tsx — 中国电信 App 仪表盘与设置页
 
 import {
   Button,
+  Capsule,
   Form,
   HStack,
   Image,
@@ -20,6 +21,7 @@ import {
   Toggle,
   VStack,
   Widget,
+  ZStack,
   useState,
 } from "scripting"
 
@@ -59,8 +61,10 @@ import {
   FG,
   GREEN,
   GREEN_PILL_BG,
+  INDIGO,
   MetricDot,
   ORANGE,
+  PILL_BG,
   RED,
   RED_PILL_BG,
   SUB,
@@ -71,11 +75,33 @@ import {
   type DC,
   type MetricTheme,
 } from "./theme"
-import { applyOnlineUpdate, checkRemoteVersion } from "./updater"
 
 declare const Dialog: any
 
-// ==================== 顶部仪表盘卡片 ====================
+const ICON_BG = {
+  blue: { light: "rgba(0, 122, 255, 0.12)", dark: "rgba(10, 132, 255, 0.22)" },
+  green: { light: "rgba(52, 199, 89, 0.13)", dark: "rgba(48, 209, 88, 0.22)" },
+  orange: { light: "rgba(255, 149, 0, 0.13)", dark: "rgba(255, 159, 10, 0.22)" },
+  indigo: { light: "rgba(88, 86, 214, 0.12)", dark: "rgba(142, 140, 255, 0.22)" },
+} as const
+
+function reloadWidgetsSafely(): void {
+  try {
+    if (typeof Widget !== "undefined" && typeof Widget.reloadAll === "function") {
+      void Widget.reloadAll()
+    }
+  } catch {}
+}
+
+function readScriptVersion(): string {
+  try {
+    const v = String((Script as any)?.metadata?.version ?? "").trim()
+    if (v) return v
+  } catch {}
+  return APP_VERSION
+}
+
+// ==================== 公共设置行与提示 ====================
 
 function StatusNotice(props: { text: string; icon?: string; color?: DC }) {
   return (
@@ -87,6 +113,51 @@ function StatusNotice(props: { text: string; icon?: string; color?: DC }) {
     </HStack>
   )
 }
+
+function SettingIconRow(props: {
+  icon: string
+  title: string
+  subtitle?: string
+  trailing?: string
+  trailingColor?: DC
+  fgColor: DC
+  bgColor: DC
+  showChevron?: boolean
+}) {
+  return (
+    <HStack alignment="center" spacing={12} padding={{ vertical: 2 }}>
+      <ZStack
+        alignment="center"
+        frame={{ width: 32, height: 32 }}
+        background={<RoundedRectangle cornerRadius={8.5} fill={props.bgColor} />}
+        fixedSize
+      >
+        <Image systemName={props.icon} font={14} fontWeight="semibold" foregroundStyle={props.fgColor} />
+      </ZStack>
+      <VStack alignment="leading" spacing={2}>
+        <Text font={15} fontWeight="medium" foregroundStyle={FG} lineLimit={1}>
+          {props.title}
+        </Text>
+        {props.subtitle ? (
+          <Text font={12} foregroundStyle={SUB} lineLimit={1}>
+            {props.subtitle}
+          </Text>
+        ) : null}
+      </VStack>
+      <Spacer minLength={6} />
+      {props.trailing ? (
+        <Text font={13} monospacedDigit foregroundStyle={props.trailingColor ?? SUB} lineLimit={1}>
+          {props.trailing}
+        </Text>
+      ) : null}
+      {props.showChevron ? (
+        <Image systemName="chevron.right" font={11} fontWeight="semibold" foregroundStyle={SUB} />
+      ) : null}
+    </HStack>
+  )
+}
+
+// ==================== 顶部仪表盘卡片 ====================
 
 function HeroMetricBlock(props: {
   theme: MetricTheme
@@ -174,7 +245,6 @@ function TelecomDashboardCard(props: {
 
   return (
     <VStack alignment="leading" spacing={10} padding={{ vertical: 4 }} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
-      {/* 顶栏：官方徽标 + 号码 + 更新状态 */}
       <HStack alignment="center" spacing={7}>
         <TelecomLogo size={20} />
         <Text font={15} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
@@ -194,7 +264,6 @@ function TelecomDashboardCard(props: {
 
       <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", height: 1 }} />
 
-      {/* 余额行（无多余套框） */}
       <HStack alignment="lastTextBaseline" spacing={4} padding={{ vertical: 2 }}>
         <VStack alignment="leading" spacing={2}>
           <Text font={11.5} foregroundStyle={SUB}>
@@ -225,7 +294,6 @@ function TelecomDashboardCard(props: {
         </Text>
       </HStack>
 
-      {/* 流量与语音指标块 */}
       <VStack
         frame={{ maxWidth: "infinity", alignment: "leading" as any }}
         background={<RoundedRectangle cornerRadius={10} fill={TILE_BG} />}
@@ -293,9 +361,7 @@ function AccountSettingsPage(props: {
       const next: ChinaTelecomSettings = { ...props.settings, mobile: m, password: p, deviceID: d }
       saveChinaTelecomSettings(next)
       const res = await loadCarrierData({ forceRefresh: true })
-      try {
-        await Widget.reloadAll()
-      } catch {}
+      reloadWidgetsSafely()
       if (res.data) {
         props.onSaved(next, res.data, res.stale && res.error ? res.error : "")
         dismiss()
@@ -391,6 +457,7 @@ function AdvancedSettingsPage(props: {
   async function handleClear(includeAuth: boolean) {
     clearTelecomCache(includeAuth)
     props.onCleared()
+    reloadWidgetsSafely()
     try {
       await Dialog?.alert?.({
         title: includeAuth ? "已重置缓存与登录态" : "已清除本地缓存",
@@ -515,20 +582,16 @@ function AdvancedSettingsPage(props: {
 
 function SettingsView() {
   const dismiss = Navigation.useDismiss()
+  const scriptVersion = readScriptVersion()
   const [settings, setSettings] = useState<ChinaTelecomSettings>(() => loadChinaTelecomSettings())
   const [carrierData, setCarrierData] = useState<CarrierData | null>(() => readCachedCarrierData()?.data ?? null)
   const [busy, setBusy] = useState<boolean>(false)
-  const [updating, setUpdating] = useState<boolean>(false)
   const [notice, setNotice] = useState<string>("")
 
   function persist(next: ChinaTelecomSettings, reload = true) {
     setSettings(next)
     saveChinaTelecomSettings(next)
-    if (reload) {
-      try {
-        Widget.reloadAll()
-      } catch {}
-    }
+    if (reload) reloadWidgetsSafely()
   }
 
   function patchUi(patch: Partial<ChinaTelecomSettings>) {
@@ -551,9 +614,7 @@ function SettingsView() {
       } else {
         setNotice(res.error || "刷新失败，请检查账号或网络")
       }
-      try {
-        await Widget.reloadAll()
-      } catch {}
+      reloadWidgetsSafely()
     } catch (e) {
       setNotice(errToString(e))
     } finally {
@@ -561,43 +622,37 @@ function SettingsView() {
     }
   }
 
-  async function handleUpdate(force = false) {
-    if (updating) return
-    setUpdating(true)
+  async function handlePreviewWidget() {
     try {
-      if (!force) {
-        const check = await checkRemoteVersion()
-        if (!check.ok || !check.hasUpdate) {
-          await Dialog?.alert?.({
-            title: check.ok ? "检查更新" : "检查失败",
-            message: check.message,
-            buttonLabel: "知道了",
-          })
-          return
-        }
-        const ok = await Dialog?.confirm?.({
-          title: `发现新版本 v${check.remoteVersion}`,
-          message: `当前版本 v${check.localVersion}，将原地更新脚本并保留你的账号与全部配置。`,
-          confirmLabel: "立即更新",
-          cancelLabel: "稍后",
-        })
-        if (!ok) return
+      if (typeof Widget !== "undefined" && typeof Widget.preview === "function") {
+        await Widget.preview({ family: "systemMedium" })
+        return
       }
-      const res = await applyOnlineUpdate(true)
       await Dialog?.alert?.({
-        title: res.ok ? "更新完成" : "更新失败",
-        message: res.message,
+        title: "无法预览",
+        message: "当前 Scripting 版本不支持小组件预览。",
         buttonLabel: "知道了",
       })
-      if (res.ok && res.updatedCount > 0) {
-        try {
-          await Widget.reloadAll()
-        } catch {}
-        dismiss()
-      }
-    } finally {
-      setUpdating(false)
+    } catch (e) {
+      try {
+        await Dialog?.alert?.({
+          title: "预览小组件失败",
+          message: errToString(e),
+          buttonLabel: "知道了",
+        })
+      } catch {}
     }
+  }
+
+  async function handleReloadWidgets() {
+    reloadWidgetsSafely()
+    try {
+      await Dialog?.alert?.({
+        title: "已请求刷新",
+        message: "已将当前余量与外观设置同步至桌面小组件。",
+        buttonLabel: "好",
+      })
+    } catch {}
   }
 
   const isListSmallStyle = settings.smallCardStyle === "CompactList" || settings.smallCardStyle === "ProgressList"
@@ -640,46 +695,36 @@ function SettingsView() {
           />
         </Section>
 
-        {/* 2. 账号与缓存入口 */}
-        <Section header={<Text>账号与策略</Text>}>
-          <NavigationLink
-            destination={
-              <AccountSettingsPage
-                settings={settings}
-                onSaved={(next, data, err) => {
-                  setSettings(next)
-                  if (data) setCarrierData(data)
-                  setNotice(err)
-                }}
-              />
-            }
+        {/* 2. 桌面小组件（参考 scriptgit 原生预览与刷新入口） */}
+        <Section header={<Text>桌面小组件</Text>}>
+          <Button
+            buttonStyle="plain"
+            contentShape={{ kind: "interaction", shape: "rect" }}
+            action={() => void handlePreviewWidget()}
           >
-            <HStack alignment="center" spacing={8}>
-              <Text foregroundStyle={FG}>电信账号</Text>
-              <Spacer />
-              <Text font={13} monospacedDigit foregroundStyle={masked ? SUB : ORANGE}>
-                {masked || "未配置"}
-              </Text>
-            </HStack>
-          </NavigationLink>
+            <SettingIconRow
+              icon="rectangle.on.rectangle.angled"
+              title="预览桌面小组件"
+              subtitle="实时查看小号、中号与大号效果"
+              fgColor={BLUE}
+              bgColor={ICON_BG.blue}
+              showChevron
+            />
+          </Button>
 
-          <NavigationLink
-            destination={
-              <AdvancedSettingsPage
-                settings={settings}
-                onUpdate={(next) => persist(next, true)}
-                onCleared={() => setCarrierData(null)}
-              />
-            }
+          <Button
+            buttonStyle="plain"
+            contentShape={{ kind: "interaction", shape: "rect" }}
+            action={() => void handleReloadWidgets()}
           >
-            <HStack alignment="center" spacing={8}>
-              <Text foregroundStyle={FG}>缓存与高级</Text>
-              <Spacer />
-              <Text font={13} foregroundStyle={SUB}>
-                {cacheSummary}
-              </Text>
-            </HStack>
-          </NavigationLink>
+            <SettingIconRow
+              icon="arrow.clockwise.circle.fill"
+              title="立即刷新桌面小组件"
+              subtitle="将当前话费、流量与语音同步到桌面"
+              fgColor={GREEN}
+              bgColor={ICON_BG.green}
+            />
+          </Button>
         </Section>
 
         {/* 3. 小组件外观 */}
@@ -750,51 +795,61 @@ function SettingsView() {
           </Picker>
         </Section>
 
-        {/* 4. 预览与更新 */}
+        {/* 4. 账号与高级 */}
         <Section
           header={
             <HStack frame={{ maxWidth: "infinity" }}>
-              <Text>预览与更新</Text>
+              <Text>账号与策略</Text>
               <Spacer />
-              <Text font={11} fontWeight="medium" monospacedDigit foregroundStyle={SUB}>
-                {`v${APP_VERSION}`}
-              </Text>
+              <ZStack alignment="center" background={<Capsule fill={PILL_BG} />} fixedSize>
+                <Text font={11} fontWeight="semibold" monospacedDigit foregroundStyle={SUB} padding={{ horizontal: 8, vertical: 2 }}>
+                  {`v${scriptVersion}`}
+                </Text>
+              </ZStack>
             </HStack>
           }
         >
-          <HStack alignment="center" spacing={8}>
-            <Text foregroundStyle={FG}>预览小组件</Text>
-            <Spacer />
-            {(
-              [
-                { label: "小号", family: "systemSmall" as const },
-                { label: "中号", family: "systemMedium" as const },
-                { label: "大号", family: "systemLarge" as const },
-              ] as const
-            ).map((item) => (
-              <Button
-                key={item.family}
-                buttonStyle="plain"
-                action={() => Widget.preview({ family: item.family })}
-              >
-                <BadgePill text={item.label} color={BLUE} bg={BLUE_PILL_BG} font={12} />
-              </Button>
-            ))}
-          </HStack>
+          <NavigationLink
+            destination={
+              <AccountSettingsPage
+                settings={settings}
+                onSaved={(next, data, err) => {
+                  setSettings(next)
+                  if (data) setCarrierData(data)
+                  setNotice(err)
+                }}
+              />
+            }
+          >
+            <SettingIconRow
+              icon="person.crop.circle.fill"
+              title="电信账号"
+              subtitle="手机号、服务密码与设备标识"
+              trailing={masked || "未配置"}
+              trailingColor={masked ? SUB : ORANGE}
+              fgColor={INDIGO}
+              bgColor={ICON_BG.indigo}
+            />
+          </NavigationLink>
 
-          <Button
-            title={updating ? "检查中…" : "检查在线更新"}
-            systemImage="arrow.down.circle"
-            disabled={updating}
-            action={() => handleUpdate(false)}
-          />
-
-          <Button
-            title={updating ? "下载中…" : "重新下载脚本"}
-            systemImage="arrow.clockwise.icloud"
-            disabled={updating}
-            action={() => handleUpdate(true)}
-          />
+          <NavigationLink
+            destination={
+              <AdvancedSettingsPage
+                settings={settings}
+                onUpdate={(next) => persist(next, true)}
+                onCleared={() => setCarrierData(null)}
+              />
+            }
+          >
+            <SettingIconRow
+              icon="slider.horizontal.3"
+              title="缓存与高级"
+              subtitle="TTL、失败兜底与清理本地缓存"
+              trailing={cacheSummary}
+              fgColor={ORANGE}
+              bgColor={ICON_BG.orange}
+            />
+          </NavigationLink>
         </Section>
       </Form>
     </NavigationStack>
