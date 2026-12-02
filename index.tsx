@@ -1,4 +1,4 @@
-// index.tsx — 中国电信 App 仪表盘与设置页
+// index.tsx — 中国电信设置页
 
 import {
   Button,
@@ -10,7 +10,6 @@ import {
   NavigationLink,
   NavigationStack,
   Picker,
-  Rectangle,
   RoundedRectangle,
   Script,
   Section,
@@ -43,38 +42,8 @@ import {
 } from "./settings"
 
 import { errToString, formatDuration } from "./storage"
-import {
-  buildUsageStat,
-  clearTelecomCache,
-  formatFlowMB,
-  formatPercent,
-  loadCarrierData,
-  maskMobile,
-  readCachedCarrierData,
-  type CarrierData,
-} from "./telecomApi"
-import {
-  BLUE,
-  BLUE_PILL_BG,
-  BadgePill,
-  DIVIDER,
-  FG,
-  GREEN,
-  GREEN_PILL_BG,
-  INDIGO,
-  MetricDot,
-  ORANGE,
-  PILL_BG,
-  RED,
-  RED_PILL_BG,
-  SUB,
-  SegBar,
-  TILE_BG,
-  TelecomLogo,
-  metricThemes,
-  type DC,
-  type MetricTheme,
-} from "./theme"
+import { clearTelecomCache, loadCarrierData, maskMobile } from "./telecomApi"
+import { BLUE, FG, GREEN, INDIGO, ORANGE, PILL_BG, RED, SUB, type DC } from "./theme"
 
 declare const Dialog: any
 
@@ -101,7 +70,7 @@ function readScriptVersion(): string {
   return APP_VERSION
 }
 
-// ==================== 公共设置行与提示 ====================
+// ==================== 公共行与提示 ====================
 
 function StatusNotice(props: { text: string; icon?: string; color?: DC }) {
   return (
@@ -157,184 +126,11 @@ function SettingIconRow(props: {
   )
 }
 
-// ==================== 顶部仪表盘卡片 ====================
-
-function HeroMetricBlock(props: {
-  theme: MetricTheme
-  label: string
-  valueText: string
-  totalText: string
-  ratio: number
-}) {
-  return (
-    <VStack alignment="leading" spacing={4.5} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
-      <HStack alignment="bottom" spacing={5}>
-        <MetricDot color={props.theme.tint} size={5.5} />
-        <Text font={12} fontWeight="medium" foregroundStyle={FG} lineLimit={1}>
-          {props.label}
-        </Text>
-        {props.totalText ? (
-          <Text font={10.5} monospacedDigit foregroundStyle={SUB} lineLimit={1}>
-            {props.totalText}
-          </Text>
-        ) : null}
-        <Spacer />
-        <Text font={13} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1}>
-          {props.valueText}
-        </Text>
-        <Text font={11} fontWeight="semibold" monospacedDigit foregroundStyle={props.theme.tint} lineLimit={1}>
-          {`${formatPercent(props.ratio)}%`}
-        </Text>
-      </HStack>
-      <SegBar ratio={props.ratio} accent={props.theme.tint} count={18} height={4} monochromeBody />
-    </VStack>
-  )
-}
-
-function TelecomDashboardCard(props: {
-  data: CarrierData | null
-  mobile: string
-  showRemainRatio: boolean
-  busy: boolean
-  notice: string
-}) {
-  const { data, mobile, showRemainRatio, busy, notice } = props
-  const masked = maskMobile(mobile) || data?.mobileMasked || ""
-
-  if (!data) {
-    return (
-      <VStack alignment="leading" spacing={10} padding={{ vertical: 4 }} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
-        <HStack alignment="center" spacing={8}>
-          <TelecomLogo size={22} />
-          <Text font={15} fontWeight="bold" foregroundStyle={FG}>
-            中国电信
-          </Text>
-          {masked ? <BadgePill text={masked} color={BLUE} bg={BLUE_PILL_BG} /> : null}
-          <Spacer />
-          <BadgePill text={busy ? "刷新中" : "未获取"} />
-        </HStack>
-        <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", height: 1 }} />
-        <HStack
-          frame={{ maxWidth: "infinity", alignment: "leading" as any }}
-          background={<RoundedRectangle cornerRadius={9} fill={TILE_BG} />}
-        >
-          <HStack spacing={8} padding={{ horizontal: 10, vertical: 10 }} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
-            <Image systemName="person.crop.circle.badge.questionmark" font={14} foregroundStyle={SUB} />
-            <Text font={12} foregroundStyle={SUB} lineLimit={2}>
-              {masked ? "尚无本地余量缓存，点击右上角「刷新」即可获取" : "请先在下方「电信账号」中配置手机号与服务密码"}
-            </Text>
-          </HStack>
-        </HStack>
-        {notice ? <StatusNotice text={notice} /> : null}
-      </VStack>
-    )
-  }
-
-  const feeAccent = data.fee.isArrear ? RED : BLUE
-  const flowStat = buildUsageStat(data.flow.total, data.flow.used, showRemainRatio)
-  const flowDisp = formatFlowMB(flowStat.display)
-  const flowTot = formatFlowMB(flowStat.total)
-
-  const hasOther = !!(data.otherFlow && data.otherFlow.total > 0)
-  const otherStat = buildUsageStat(data.otherFlow?.total ?? 0, data.otherFlow?.used ?? 0, showRemainRatio)
-  const otherDisp = formatFlowMB(otherStat.display)
-  const otherTot = formatFlowMB(otherStat.total)
-
-  const voiceStat = buildUsageStat(data.voice.total, data.voice.used, showRemainRatio)
-  const voiceUnit = data.voice.unit || "分钟"
-
-  return (
-    <VStack alignment="leading" spacing={10} padding={{ vertical: 4 }} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
-      <HStack alignment="center" spacing={7}>
-        <TelecomLogo size={20} />
-        <Text font={15} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
-          中国电信
-        </Text>
-        {masked ? <BadgePill text={masked} color={BLUE} bg={BLUE_PILL_BG} /> : null}
-        <Spacer />
-        <BadgePill
-          text={busy ? "刷新中" : data.sourceTag || "已同步"}
-          color={data.fee.isArrear ? RED : GREEN}
-          bg={data.fee.isArrear ? RED_PILL_BG : GREEN_PILL_BG}
-        />
-        <Text font={11} monospacedDigit foregroundStyle={SUB}>
-          {data.updateTime}
-        </Text>
-      </HStack>
-
-      <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", height: 1 }} />
-
-      <HStack alignment="lastTextBaseline" spacing={4} padding={{ vertical: 2 }}>
-        <VStack alignment="leading" spacing={2}>
-          <Text font={11.5} foregroundStyle={SUB}>
-            {data.fee.title}
-          </Text>
-          <HStack alignment="lastTextBaseline" spacing={2}>
-            <Text font={16} fontWeight="bold" foregroundStyle={feeAccent}>
-              ¥
-            </Text>
-            <Text
-              font={30}
-              fontWeight="bold"
-              monospacedDigit
-              foregroundStyle={data.fee.isArrear ? RED : FG}
-              lineLimit={1}
-              minScaleFactor={0.65}
-            >
-              {data.fee.balance}
-            </Text>
-            <Text font={12} foregroundStyle={SUB} padding={{ leading: 2 }}>
-              {data.fee.unit}
-            </Text>
-          </HStack>
-        </VStack>
-        <Spacer />
-        <Text font={11} foregroundStyle={SUB}>
-          {showRemainRatio ? "按剩余展示" : "按已用展示"}
-        </Text>
-      </HStack>
-
-      <VStack
-        frame={{ maxWidth: "infinity", alignment: "leading" as any }}
-        background={<RoundedRectangle cornerRadius={10} fill={TILE_BG} />}
-      >
-        <VStack alignment="leading" spacing={9} padding={{ horizontal: 11, vertical: 10 }} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
-          <HeroMetricBlock
-            theme={metricThemes.flow}
-            label={showRemainRatio ? "通用流量" : "已用通用"}
-            valueText={`${flowDisp.balance}${flowDisp.unit}`}
-            totalText={flowStat.total > 0 ? `/ ${flowTot.balance}${flowTot.unit}` : ""}
-            ratio={flowStat.ratio}
-          />
-          {hasOther ? (
-            <HeroMetricBlock
-              theme={metricThemes.flowDir}
-              label={showRemainRatio ? "定向流量" : "已用定向"}
-              valueText={`${otherDisp.balance}${otherDisp.unit}`}
-              totalText={`/ ${otherTot.balance}${otherTot.unit}`}
-              ratio={otherStat.ratio}
-            />
-          ) : null}
-          <HeroMetricBlock
-            theme={metricThemes.voice}
-            label={showRemainRatio ? "剩余语音" : "已用语音"}
-            valueText={`${voiceStat.display.toFixed(0)}${voiceUnit}`}
-            totalText={voiceStat.total > 0 ? `/ ${voiceStat.total.toFixed(0)}${voiceUnit}` : ""}
-            ratio={voiceStat.ratio}
-          />
-        </VStack>
-      </VStack>
-
-      {notice ? <StatusNotice text={notice} /> : null}
-    </VStack>
-  )
-}
-
 // ==================== 二级页面：电信账号配置 ====================
 
 function AccountSettingsPage(props: {
   settings: ChinaTelecomSettings
-  onSaved: (next: ChinaTelecomSettings, data: CarrierData | null, err: string) => void
+  onSaved: (next: ChinaTelecomSettings) => void
 }) {
   const dismiss = Navigation.useDismiss()
   const [mobile, setMobile] = useState<string>(props.settings.mobile)
@@ -362,11 +158,10 @@ function AccountSettingsPage(props: {
       saveChinaTelecomSettings(next)
       const res = await loadCarrierData({ forceRefresh: true })
       reloadWidgetsSafely()
+      props.onSaved(next)
       if (res.data) {
-        props.onSaved(next, res.data, res.stale && res.error ? res.error : "")
         dismiss()
       } else {
-        props.onSaved(next, null, res.error || "账号已保存，但查询失败")
         setErr(res.error || "登录或查询失败，请核对手机号与服务密码")
       }
     } catch (e) {
@@ -437,7 +232,6 @@ const STALE_OPTIONS = [
 function AdvancedSettingsPage(props: {
   settings: ChinaTelecomSettings
   onUpdate: (next: ChinaTelecomSettings) => void
-  onCleared: () => void
 }) {
   const [cache, setCache] = useState<CacheConfig>(props.settings.cache)
   const [scopeKey, setScopeKey] = useState<string>(props.settings.cacheScopeKey)
@@ -456,7 +250,6 @@ function AdvancedSettingsPage(props: {
 
   async function handleClear(includeAuth: boolean) {
     clearTelecomCache(includeAuth)
-    props.onCleared()
     reloadWidgetsSafely()
     try {
       await Dialog?.alert?.({
@@ -584,9 +377,7 @@ function SettingsView() {
   const dismiss = Navigation.useDismiss()
   const scriptVersion = readScriptVersion()
   const [settings, setSettings] = useState<ChinaTelecomSettings>(() => loadChinaTelecomSettings())
-  const [carrierData, setCarrierData] = useState<CarrierData | null>(() => readCachedCarrierData()?.data ?? null)
   const [busy, setBusy] = useState<boolean>(false)
-  const [notice, setNotice] = useState<string>("")
 
   function persist(next: ChinaTelecomSettings, reload = true) {
     setSettings(next)
@@ -601,22 +392,34 @@ function SettingsView() {
   async function refreshNow() {
     if (busy) return
     if (!settings.mobile || !settings.password) {
-      setNotice("请先进入「电信账号」完成配置")
+      try {
+        await Dialog?.alert?.({
+          title: "尚未配置账号",
+          message: "请先进入「电信账号」填写手机号与服务密码。",
+          buttonLabel: "知道了",
+        })
+      } catch {}
       return
     }
     setBusy(true)
-    setNotice("")
     try {
       const res = await loadCarrierData({ forceRefresh: true })
-      if (res.data) {
-        setCarrierData(res.data)
-        setNotice(res.stale && res.error ? res.error : "")
-      } else {
-        setNotice(res.error || "刷新失败，请检查账号或网络")
-      }
       reloadWidgetsSafely()
+      if (!res.data || (res.stale && res.error)) {
+        await Dialog?.alert?.({
+          title: res.data ? "已使用兜底缓存" : "刷新失败",
+          message: res.error || "请检查账号、密码或网络连接。",
+          buttonLabel: "知道了",
+        })
+      }
     } catch (e) {
-      setNotice(errToString(e))
+      try {
+        await Dialog?.alert?.({
+          title: "刷新异常",
+          message: errToString(e),
+          buttonLabel: "知道了",
+        })
+      } catch {}
     } finally {
       setBusy(false)
     }
@@ -684,15 +487,56 @@ function SettingsView() {
           ),
         }}
       >
-        {/* 1. 余量仪表盘 */}
-        <Section>
-          <TelecomDashboardCard
-            data={carrierData}
-            mobile={settings.mobile}
-            showRemainRatio={settings.showRemainRatio}
-            busy={busy}
-            notice={notice}
-          />
+        {/* 1. 账号与策略（置顶） */}
+        <Section
+          header={
+            <HStack frame={{ maxWidth: "infinity" }}>
+              <Text>账号与策略</Text>
+              <Spacer />
+              <ZStack alignment="center" background={<Capsule fill={PILL_BG} />} fixedSize>
+                <Text font={11} fontWeight="semibold" monospacedDigit foregroundStyle={SUB} padding={{ horizontal: 8, vertical: 2 }}>
+                  {`v${scriptVersion}`}
+                </Text>
+              </ZStack>
+            </HStack>
+          }
+        >
+          <NavigationLink
+            destination={
+              <AccountSettingsPage
+                settings={settings}
+                onSaved={(next) => setSettings(next)}
+              />
+            }
+          >
+            <SettingIconRow
+              icon="person.crop.circle.fill"
+              title="电信账号"
+              subtitle="手机号、服务密码与设备标识"
+              trailing={masked || "未配置"}
+              trailingColor={masked ? SUB : ORANGE}
+              fgColor={INDIGO}
+              bgColor={ICON_BG.indigo}
+            />
+          </NavigationLink>
+
+          <NavigationLink
+            destination={
+              <AdvancedSettingsPage
+                settings={settings}
+                onUpdate={(next) => persist(next, true)}
+              />
+            }
+          >
+            <SettingIconRow
+              icon="slider.horizontal.3"
+              title="缓存与高级"
+              subtitle="TTL、失败兜底与清理本地缓存"
+              trailing={cacheSummary}
+              fgColor={ORANGE}
+              bgColor={ICON_BG.orange}
+            />
+          </NavigationLink>
         </Section>
 
         {/* 2. 桌面小组件（参考 scriptgit 原生预览与刷新入口） */}
@@ -793,63 +637,6 @@ function SettingsView() {
               </Text>
             ))}
           </Picker>
-        </Section>
-
-        {/* 4. 账号与高级 */}
-        <Section
-          header={
-            <HStack frame={{ maxWidth: "infinity" }}>
-              <Text>账号与策略</Text>
-              <Spacer />
-              <ZStack alignment="center" background={<Capsule fill={PILL_BG} />} fixedSize>
-                <Text font={11} fontWeight="semibold" monospacedDigit foregroundStyle={SUB} padding={{ horizontal: 8, vertical: 2 }}>
-                  {`v${scriptVersion}`}
-                </Text>
-              </ZStack>
-            </HStack>
-          }
-        >
-          <NavigationLink
-            destination={
-              <AccountSettingsPage
-                settings={settings}
-                onSaved={(next, data, err) => {
-                  setSettings(next)
-                  if (data) setCarrierData(data)
-                  setNotice(err)
-                }}
-              />
-            }
-          >
-            <SettingIconRow
-              icon="person.crop.circle.fill"
-              title="电信账号"
-              subtitle="手机号、服务密码与设备标识"
-              trailing={masked || "未配置"}
-              trailingColor={masked ? SUB : ORANGE}
-              fgColor={INDIGO}
-              bgColor={ICON_BG.indigo}
-            />
-          </NavigationLink>
-
-          <NavigationLink
-            destination={
-              <AdvancedSettingsPage
-                settings={settings}
-                onUpdate={(next) => persist(next, true)}
-                onCleared={() => setCarrierData(null)}
-              />
-            }
-          >
-            <SettingIconRow
-              icon="slider.horizontal.3"
-              title="缓存与高级"
-              subtitle="TTL、失败兜底与清理本地缓存"
-              trailing={cacheSummary}
-              fgColor={ORANGE}
-              bgColor={ICON_BG.orange}
-            />
-          </NavigationLink>
         </Section>
       </Form>
     </NavigationStack>
