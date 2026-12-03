@@ -60,6 +60,7 @@ const ICON_BG = {
   green: { light: "rgba(52, 199, 89, 0.13)", dark: "rgba(48, 209, 88, 0.22)" },
   orange: { light: "rgba(255, 149, 0, 0.13)", dark: "rgba(255, 159, 10, 0.22)" },
   indigo: { light: "rgba(88, 86, 214, 0.12)", dark: "rgba(142, 140, 255, 0.22)" },
+  red: { light: "rgba(255, 59, 48, 0.12)", dark: "rgba(255, 69, 58, 0.22)" },
 } as const
 
 function reloadWidgetsSafely(): void {
@@ -97,6 +98,7 @@ function SettingIconRow(props: {
   subtitle?: string
   trailing?: string
   trailingColor?: DC
+  titleColor?: DC
   fgColor: DC
   bgColor: DC
   showChevron?: boolean
@@ -112,7 +114,7 @@ function SettingIconRow(props: {
         <Image systemName={props.icon} font={14} fontWeight="semibold" foregroundStyle={props.fgColor} />
       </ZStack>
       <VStack alignment="leading" spacing={2}>
-        <Text font={15} fontWeight="medium" foregroundStyle={FG} lineLimit={1}>
+        <Text font={15} fontWeight="medium" foregroundStyle={props.titleColor ?? FG} lineLimit={1}>
           {props.title}
         </Text>
         {props.subtitle ? (
@@ -130,6 +132,37 @@ function SettingIconRow(props: {
       {props.showChevron ? (
         <Image systemName="chevron.right" font={11} fontWeight="semibold" foregroundStyle={SUB} />
       ) : null}
+    </HStack>
+  )
+}
+
+function SettingControlLabel(props: {
+  icon: string
+  title: string
+  subtitle?: string
+  fgColor: DC
+  bgColor: DC
+}) {
+  return (
+    <HStack alignment="center" spacing={11} padding={{ vertical: 1 }}>
+      <ZStack
+        alignment="center"
+        frame={{ width: 28, height: 28 }}
+        background={<RoundedRectangle cornerRadius={7.5} fill={props.bgColor} />}
+        fixedSize
+      >
+        <Image systemName={props.icon} font={12.5} fontWeight="semibold" foregroundStyle={props.fgColor} />
+      </ZStack>
+      <VStack alignment="leading" spacing={1.5}>
+        <Text font={15} fontWeight="medium" foregroundStyle={FG} lineLimit={1}>
+          {props.title}
+        </Text>
+        {props.subtitle ? (
+          <Text font={11.5} foregroundStyle={SUB} lineLimit={1}>
+            {props.subtitle}
+          </Text>
+        ) : null}
+      </VStack>
     </HStack>
   )
 }
@@ -305,12 +338,20 @@ function AccountEditPage(props: {
         />
         {isEdit ? (
           <Button
-            title="删除此账号"
-            systemImage="trash"
-            role="destructive"
+            buttonStyle="plain"
+            contentShape={{ kind: "interaction", shape: "rect" }}
             disabled={saving}
-            action={handleDelete}
-          />
+            action={() => void handleDelete()}
+          >
+            <SettingIconRow
+              icon="trash.fill"
+              title="删除此账号"
+              subtitle="移除账号及 Keychain 中的密码与缓存"
+              titleColor={RED}
+              fgColor={RED}
+              bgColor={ICON_BG.red}
+            />
+          </Button>
         ) : null}
       </Section>
     </Form>
@@ -363,6 +404,17 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
   }
 
   async function handleClear(includeAuth: boolean) {
+    if (includeAuth) {
+      try {
+        const ok = await Dialog?.confirm?.({
+          title: "重置缓存与登录态",
+          message: "将清空所有账号的余量缓存并注销登录凭证，下次刷新会重新登录，但会保留已保存的手机号与服务密码。",
+          confirmLabel: "确认重置",
+          cancelLabel: "取消",
+        })
+        if (!ok) return
+      } catch {}
+    }
     clearAllTelecomCache(includeAuth)
     reloadWidgetsSafely()
     try {
@@ -377,20 +429,47 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
   return (
     <Form navigationTitle="缓存与高级" navigationBarTitleDisplayMode="inline">
       <Section
-        header={<Text>缓存策略</Text>}
+        header={
+          <HStack frame={{ maxWidth: "infinity" }}>
+            <Text>缓存策略</Text>
+            <Spacer />
+            <ZStack alignment="center" background={<Capsule fill={PILL_BG} />} fixedSize>
+              <Text font={11} fontWeight="semibold" monospacedDigit foregroundStyle={SUB} padding={{ horizontal: 8, vertical: 2 }}>
+                {cache.enabled ? `TTL ${formatDuration(ttlActualMinutes)}` : "已关闭"}
+              </Text>
+            </ZStack>
+          </HStack>
+        }
         footer={
           <Text font="caption2" foregroundStyle="secondaryLabel">
-            {`当前有效期 ${formatDuration(ttlActualMinutes)}，失败兜底 ${
-              cache.allowStaleOnError ? formatDuration(cache.maxStaleMinutes) : "关闭"
-            }。各账号缓存与登录凭证已按账号独立隔离。`}
+            {cache.enabled
+              ? `当前缓存有效期 ${formatDuration(ttlActualMinutes)}，失败兜底 ${
+                  cache.allowStaleOnError ? formatDuration(cache.maxStaleMinutes) : "关闭"
+                }。各账号缓存与登录凭证已按账号独立隔离，不会互相覆盖。`
+              : "已关闭本地缓存，每次刷新均会直接请求中国电信接口。"}
           </Text>
         }
       >
-        <Toggle title="启用缓存" value={cache.enabled} onChanged={(v: boolean) => patchCache({ enabled: v })} />
+        <Toggle value={cache.enabled} onChanged={(v: boolean) => patchCache({ enabled: v })}>
+          <SettingControlLabel
+            icon="externaldrive.fill"
+            title="启用缓存"
+            subtitle="减少重复请求，加快小组件加载"
+            fgColor={BLUE}
+            bgColor={ICON_BG.blue}
+          />
+        </Toggle>
         {cache.enabled ? (
           <>
             <Picker
-              title="读取模式"
+              label={
+                <SettingControlLabel
+                  icon="arrow.triangle.2.circlepath"
+                  title="读取模式"
+                  fgColor={INDIGO}
+                  bgColor={ICON_BG.indigo}
+                />
+              }
               value={cache.mode}
               pickerStyle="menu"
               onChanged={(v: string) => patchCache({ mode: v as CacheMode })}
@@ -403,7 +482,14 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
             </Picker>
 
             <Picker
-              title="有效期方式"
+              label={
+                <SettingControlLabel
+                  icon="clock.fill"
+                  title="有效期方式"
+                  fgColor={GREEN}
+                  bgColor={ICON_BG.green}
+                />
+              }
               value={cache.ttlPolicy}
               pickerStyle="menu"
               onChanged={(v: string) => patchCache({ ttlPolicy: v === "fixed" ? "fixed" : "auto" })}
@@ -414,7 +500,14 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
 
             {cache.ttlPolicy === "fixed" ? (
               <Picker
-                title="固定有效期"
+                label={
+                  <SettingControlLabel
+                    icon="timer"
+                    title="固定有效期"
+                    fgColor={GREEN}
+                    bgColor={ICON_BG.green}
+                  />
+                }
                 value={cache.ttlMinutesFixed}
                 pickerStyle="menu"
                 onChanged={(v: number) => patchCache({ ttlMinutesFixed: Number(v) })}
@@ -427,15 +520,26 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
               </Picker>
             ) : null}
 
-            <Toggle
-              title="失败时兜底旧缓存"
-              value={cache.allowStaleOnError}
-              onChanged={(v: boolean) => patchCache({ allowStaleOnError: v })}
-            />
+            <Toggle value={cache.allowStaleOnError} onChanged={(v: boolean) => patchCache({ allowStaleOnError: v })}>
+              <SettingControlLabel
+                icon="shield.lefthalf.filled"
+                title="失败时兜底旧缓存"
+                subtitle="网络异常时保留上次余量快照"
+                fgColor={ORANGE}
+                bgColor={ICON_BG.orange}
+              />
+            </Toggle>
 
             {cache.allowStaleOnError ? (
               <Picker
-                title="兜底最长保留"
+                label={
+                  <SettingControlLabel
+                    icon="clock.arrow.circlepath"
+                    title="兜底最长保留"
+                    fgColor={ORANGE}
+                    bgColor={ICON_BG.orange}
+                  />
+                }
                 value={cache.maxStaleMinutes}
                 pickerStyle="menu"
                 onChanged={(v: number) => patchCache({ maxStaleMinutes: Number(v) })}
@@ -453,18 +557,51 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
 
       <Section header={<Text>界面显示</Text>}>
         <Toggle
-          title="全屏打开设置"
           value={fullscreen}
           onChanged={(v: boolean) => {
             setFullscreen(v)
             saveFullscreenPref(v)
           }}
-        />
+        >
+          <SettingControlLabel
+            icon="rectangle.arrowtriangle.2.outward"
+            title="全屏打开设置"
+            subtitle="切换后下次打开脚本生效"
+            fgColor={INDIGO}
+            bgColor={ICON_BG.indigo}
+          />
+        </Toggle>
       </Section>
 
       <Section header={<Text>数据清理</Text>}>
-        <Button title="清除本地余量缓存" systemImage="trash" action={() => handleClear(false)} />
-        <Button title="重置缓存与登录态" systemImage="arrow.counterclockwise" role="destructive" action={() => handleClear(true)} />
+        <Button
+          buttonStyle="plain"
+          contentShape={{ kind: "interaction", shape: "rect" }}
+          action={() => void handleClear(false)}
+        >
+          <SettingIconRow
+            icon="trash.fill"
+            title="清除本地余量缓存"
+            subtitle="仅清空余量快照，保留账号密码与登录态"
+            fgColor={ORANGE}
+            bgColor={ICON_BG.orange}
+          />
+        </Button>
+
+        <Button
+          buttonStyle="plain"
+          contentShape={{ kind: "interaction", shape: "rect" }}
+          action={() => void handleClear(true)}
+        >
+          <SettingIconRow
+            icon="arrow.counterclockwise"
+            title="重置缓存与登录态"
+            subtitle="清空缓存并注销全部账号登录凭证"
+            titleColor={RED}
+            fgColor={RED}
+            bgColor={ICON_BG.red}
+          />
+        </Button>
       </Section>
     </Form>
   )
