@@ -282,7 +282,7 @@ function AccountEditPage(props: {
           </Text>
         }
       >
-        <LabeledInputRow label="手机号" value={mobile} prompt="请输入中国电信手机号" onChanged={setMobile} />
+        <LabeledInputRow label="手机号码" value={mobile} prompt="请输入中国电信手机号码" onChanged={setMobile} />
         <LabeledInputRow
           label="服务密码"
           value={password}
