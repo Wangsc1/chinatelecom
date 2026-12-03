@@ -15,25 +15,27 @@ import { clamp01 } from "./telecomApi"
 export type DC = { light: string; dark: string }
 export const C = (light: string, dark: string): DC => ({ light, dark })
 
-// 一体化通透画布（浅色纯白微雾，深色深空石墨黑）
+// 渐变背景：浅色左上近白→右下冰蓝；深色蓝灰→蓝绿
 export const WIDGET_BG = {
   light: {
     gradient: [
-      { color: "#FFFFFF", location: 0 },
-      { color: "#FAFBFD", location: 0.6 },
-      { color: "#F2F6FC", location: 1 },
+      { color: "#FAFDFE", location: 0 },
+      { color: "#F2F8FC", location: 0.45 },
+      { color: "#DAEDF9", location: 0.75 },
+      { color: "#ADD9F3", location: 1 },
     ],
-    startPoint: { x: 0.2, y: 0 },
-    endPoint: { x: 0.8, y: 1 },
+    startPoint: { x: 0.3, y: 0 },
+    endPoint: { x: 0.7, y: 1 },
   },
   dark: {
     gradient: [
-      { color: "#1C2028", location: 0 },
-      { color: "#151921", location: 0.6 },
-      { color: "#0F131A", location: 1 },
+      { color: "#25282F", location: 0 },
+      { color: "#232731", location: 0.45 },
+      { color: "#28303F", location: 0.75 },
+      { color: "#335A76", location: 1 },
     ],
-    startPoint: { x: 0.2, y: 0 },
-    endPoint: { x: 0.8, y: 1 },
+    startPoint: { x: 0.3, y: 0 },
+    endPoint: { x: 0.7, y: 1 },
   },
 } as any
 
