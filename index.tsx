@@ -26,9 +26,7 @@ import {
 
 import {
   APP_VERSION,
-  MEDIUM_STYLE_OPTIONS,
   REFRESH_OPTIONS,
-  SMALL_STYLE_OPTIONS,
   loadChinaTelecomSettings,
   normalizeCacheConfig,
   readFullscreenPref,
@@ -37,8 +35,6 @@ import {
   type CacheConfig,
   type CacheMode,
   type ChinaTelecomSettings,
-  type MediumStyleKey,
-  type SmallCardStyle,
 } from "./settings"
 
 import { errToString, formatDuration } from "./storage"
@@ -458,7 +454,6 @@ function SettingsView() {
     } catch {}
   }
 
-  const isListSmallStyle = settings.smallCardStyle === "CompactList" || settings.smallCardStyle === "ProgressList"
   const masked = maskMobile(settings.mobile)
   const cacheSummary = !settings.cache.enabled
     ? "已关闭"
@@ -573,39 +568,11 @@ function SettingsView() {
 
         {/* 3. 小组件外观 */}
         <Section header={<Text>小组件外观</Text>}>
-          <Picker
-            title="小号样式"
-            value={settings.smallCardStyle}
-            pickerStyle="menu"
-            onChanged={(v: string) => patchUi({ smallCardStyle: v as SmallCardStyle })}
-          >
-            {SMALL_STYLE_OPTIONS.map((opt) => (
-              <Text key={opt.key} tag={opt.key as any}>
-                {opt.label}
-              </Text>
-            ))}
-          </Picker>
-
-          {isListSmallStyle ? (
-            <Toggle
-              title="小号合并总流量"
-              value={settings.smallMiniBarUseTotalFlow}
-              onChanged={(v: boolean) => patchUi({ smallMiniBarUseTotalFlow: v })}
-            />
-          ) : null}
-
-          <Picker
-            title="中 / 大号样式"
-            value={settings.mediumStyle}
-            pickerStyle="menu"
-            onChanged={(v: string) => patchUi({ mediumStyle: v as MediumStyleKey })}
-          >
-            {MEDIUM_STYLE_OPTIONS.map((opt) => (
-              <Text key={opt.key} tag={opt.key as any}>
-                {opt.label}
-              </Text>
-            ))}
-          </Picker>
+          <Toggle
+            title="小号合并总流量"
+            value={settings.smallMiniBarUseTotalFlow}
+            onChanged={(v: boolean) => patchUi({ smallMiniBarUseTotalFlow: v })}
+          />
 
           <Toggle
             title="三卡简洁布局"

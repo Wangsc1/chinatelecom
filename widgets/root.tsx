@@ -57,10 +57,8 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   const { data, ui } = props
   const {
     showRemainRatio,
-    mediumStyle,
     mediumUseThreeCard,
     includeDirectionalInTotal,
-    smallCardStyle,
     smallMiniBarUseTotalFlow,
   } = ui
 
@@ -160,7 +158,6 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   if (family === "systemSmall") {
     return (
       <SmallLayout
-        style={smallCardStyle}
         feeTitle={data.fee.title}
         feeBalance={data.fee.balance}
         feeUnit={data.fee.unit}
@@ -190,7 +187,6 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
 
   const useTotalFlow = !!mediumUseThreeCard || !hasOtherFlow
   const sharedProps = {
-    layout: mediumStyle,
     showRemainRatio,
     mobileMasked: data.mobileMasked,
     feeTitle: data.fee.title,

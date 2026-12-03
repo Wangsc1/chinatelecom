@@ -2,7 +2,7 @@
 
 import { safeGetBoolean, safeGetObject, safeSet, safeSetBoolean } from "./storage"
 
-export const APP_VERSION = "1.4.2"
+export const APP_VERSION = "1.5.0"
 
 export const SETTINGS_KEY = "china_telecom"
 export const FULLSCREEN_KEY = `${SETTINGS_KEY}:ui:fullscreenPref`
@@ -22,24 +22,9 @@ export type CacheConfig = {
   allowStaleOnKeyMismatch: boolean
 }
 
-export type SmallCardStyle =
-  | "ProgressList"
-  | "CompactList"
-  | "BalanceFocus"
-  | "DualGauges"
-  | "TripleRows"
-  | "IconCells"
-  | "DualList"
-  | "TextList"
-  | "summary"
-
-export type MediumStyleKey = "ModernCard" | "FullRing" | "DialRing"
-
 export type UiSettings = {
   showRemainRatio: boolean
-  mediumStyle: MediumStyleKey
   mediumUseThreeCard: boolean
-  smallCardStyle: SmallCardStyle
   smallMiniBarUseTotalFlow: boolean
   includeDirectionalInTotal: boolean
 }
@@ -53,24 +38,6 @@ export type ChinaTelecomSettings = UiSettings & {
   cache: CacheConfig
 }
 
-export const SMALL_STYLE_OPTIONS: Array<{ key: SmallCardStyle; label: string; desc: string }> = [
-  { key: "ProgressList", label: "进度清单", desc: "话费大数字 + 流量/语音进度条（推荐）" },
-  { key: "CompactList", label: "紧凑清单", desc: "话费主标题 + 简洁数据列表" },
-  { key: "BalanceFocus", label: "余额主卡", desc: "顶部余额卡片 + 底部双指标格" },
-  { key: "DualGauges", label: "双环仪表", desc: "顶部余额 + 流量/语音双圆环" },
-  { key: "TripleRows", label: "三条信息卡", desc: "话费 / 流量 / 语音三张独立卡片" },
-  { key: "IconCells", label: "圆标信息卡", desc: "彩色圆形图标 + 数值行" },
-  { key: "DualList", label: "上余额下列表", desc: "余额卡与详细余量列表分区" },
-  { key: "TextList", label: "极简清单", desc: "高信息密度清爽排版" },
-  { key: "summary", label: "话费摘要", desc: "居中大字号话费与品牌卡片" },
-]
-
-export const MEDIUM_STYLE_OPTIONS: Array<{ key: MediumStyleKey; label: string; desc: string }> = [
-  { key: "ModernCard", label: "现代仪表卡", desc: "左侧话费主卡 + 右侧进度条面板（推荐）" },
-  { key: "FullRing", label: "全圆环", desc: "三/四格等宽环形容量仪表" },
-  { key: "DialRing", label: "仪表盘", desc: "三/四格开口刻度仪表盘" },
-]
-
 export const REFRESH_OPTIONS: Array<{ label: string; value: number }> = [
   { label: "15 分钟", value: 15 },
   { label: "30 分钟", value: 30 },
@@ -82,14 +49,9 @@ export const REFRESH_OPTIONS: Array<{ label: string; value: number }> = [
   { label: "24 小时", value: 1440 },
 ]
 
-const VALID_SMALL_STYLES = new Set<string>(SMALL_STYLE_OPTIONS.map((o) => o.key))
-const VALID_MEDIUM_STYLES = new Set<string>(MEDIUM_STYLE_OPTIONS.map((o) => o.key))
-
 export const DEFAULT_UI: UiSettings = {
   showRemainRatio: true,
-  mediumStyle: "ModernCard",
   mediumUseThreeCard: false,
-  smallCardStyle: "ProgressList",
   smallMiniBarUseTotalFlow: false,
   includeDirectionalInTotal: true,
 }
@@ -118,15 +80,11 @@ export function resolveRefreshInterval(v: unknown, fallback = 180): number {
   return Math.max(5, Math.floor(n))
 }
 
-export function pickUiSettings(src?: Partial<UiSettings> & { smallCardStyle?: string; mediumStyle?: string }): UiSettings {
+export function pickUiSettings(src?: Partial<UiSettings>): UiSettings {
   const s = src || {}
-  const smallRaw = typeof s.smallCardStyle === "string" ? s.smallCardStyle : ""
-  const medRaw = typeof s.mediumStyle === "string" ? s.mediumStyle : ""
   return {
     showRemainRatio: typeof s.showRemainRatio === "boolean" ? s.showRemainRatio : DEFAULT_UI.showRemainRatio,
-    mediumStyle: VALID_MEDIUM_STYLES.has(medRaw) ? (medRaw as MediumStyleKey) : DEFAULT_UI.mediumStyle,
     mediumUseThreeCard: typeof s.mediumUseThreeCard === "boolean" ? s.mediumUseThreeCard : DEFAULT_UI.mediumUseThreeCard,
-    smallCardStyle: VALID_SMALL_STYLES.has(smallRaw) ? (smallRaw as SmallCardStyle) : DEFAULT_UI.smallCardStyle,
     smallMiniBarUseTotalFlow:
       typeof s.smallMiniBarUseTotalFlow === "boolean"
         ? s.smallMiniBarUseTotalFlow

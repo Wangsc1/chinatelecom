@@ -1,7 +1,6 @@
-// widgets/medium.tsx — 中号(4×2)与大号(4×4)小组件（一体化无套框布局，极细分界线 + 完整防截断）
+// widgets/medium.tsx — 中号(4×2)与大号(4×4)小组件（一体化无套框布局）
 
 import { Gauge, HStack, Image, Spacer, Text, VStack, ZStack } from "scripting"
-import type { MediumStyleKey } from "../settings"
 import { clamp01, formatPercent } from "../telecomApi"
 import {
   BLUE,
@@ -19,7 +18,6 @@ import {
 } from "../theme"
 
 export type MediumAndLargeProps = {
-  layout: MediumStyleKey
   showRemainRatio: boolean
   mobileMasked?: string
 
@@ -63,55 +61,11 @@ function TopBrandBar(props: { mobileMasked?: string; time: string; sourceTag?: s
   )
 }
 
-// ==================== 环形单栏（无套框） ====================
-
-function FeeRingCol(props: {
-  title: string
-  balance: string
-  isArrear?: boolean
-  compact?: boolean
-}) {
-  const accent = props.isArrear ? RED : BLUE
-  return (
-    <VStack alignment="center" spacing={0} frame={{ minWidth: 0, maxWidth: "infinity", maxHeight: "infinity" }}>
-      <Spacer minLength={0} />
-      <VStack alignment="center" frame={{ height: props.compact ? 46 : 52 }}>
-        <Spacer minLength={0} />
-        <TelecomLogo size={props.compact ? 28 : 32} />
-        <Spacer minLength={0} />
-      </VStack>
-      <Spacer minLength={6} />
-      <HStack alignment="lastTextBaseline" spacing={1}>
-        <Text font={10.5} fontWeight="bold" foregroundStyle={accent} fixedSize>
-          ¥
-        </Text>
-        <Text
-          font={props.compact ? 15 : 16.5}
-          fontWeight="bold"
-          monospacedDigit
-          foregroundStyle={props.isArrear ? RED : FG}
-          lineLimit={1}
-          minScaleFactor={0.55}
-          widgetAccentable
-        >
-          {props.balance}
-        </Text>
-      </HStack>
-      <Spacer minLength={2} />
-      <Text font={9.5} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.75}>
-        {props.title}
-      </Text>
-      <Spacer minLength={0} />
-    </VStack>
-  )
-}
-
 function GaugeCol(props: {
   title: string
   valueText: string
   theme: MetricTheme
   ratio: number
-  dial?: boolean
   compact?: boolean
 }) {
   const r = clamp01(props.ratio)
@@ -126,7 +80,7 @@ function GaugeCol(props: {
           max={1}
           label={EMPTY_LABEL}
           currentValueLabel={EMPTY_LABEL}
-          gaugeStyle={props.dial ? "accessoryCircular" : "accessoryCircularCapacity"}
+          gaugeStyle="accessoryCircularCapacity"
           tint={props.theme.tint}
         />
         <Text
@@ -162,9 +116,9 @@ function GaugeCol(props: {
   )
 }
 
-// ==================== 中号：一体化左右分栏（ModernCard · 默认） ====================
+// ==================== 中号：一体化左右分栏 ====================
 
-function MediumModern(props: MediumAndLargeProps) {
+export function MediumLayout(props: MediumAndLargeProps) {
   const showOther = !!(props.otherTitle && props.otherValueText)
   const feeAccent = props.isArrear ? RED : BLUE
 
@@ -215,7 +169,6 @@ function MediumModern(props: MediumAndLargeProps) {
       <ThinDivider />
 
       <HStack alignment="center" spacing={14} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        {/* 左侧：话费余额（无套框，宽裕不截断） */}
         <VStack alignment="leading" spacing={4} frame={{ width: 108, maxHeight: "infinity", alignment: "leading" as any }}>
           <Spacer minLength={0} />
           <Text font={11} fontWeight="medium" foregroundStyle={SUB} lineLimit={1}>
@@ -247,7 +200,6 @@ function MediumModern(props: MediumAndLargeProps) {
 
         <VerticalDivider />
 
-        {/* 右侧：流量与语音明细（无套框，全宽展开） */}
         <VStack
           alignment="leading"
           spacing={showOther ? 8 : 14}
@@ -271,76 +223,10 @@ function MediumModern(props: MediumAndLargeProps) {
   )
 }
 
-// ==================== 中号：一体化环形仪表（FullRing / DialRing） ====================
-
-function MediumRings(props: MediumAndLargeProps) {
-  const showOther = !!(props.otherTitle && props.otherValueText)
-  const dial = props.layout === "DialRing"
-
-  return (
-    <VStack
-      alignment="leading"
-      spacing={10}
-      padding={{ horizontal: 16, vertical: 14 }}
-      frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" as any }}
-      widgetBackground={WIDGET_BG}
-    >
-      <TopBrandBar mobileMasked={props.mobileMasked} time={props.updateTime} sourceTag={props.sourceTag} />
-      <ThinDivider />
-
-      <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        <FeeRingCol
-          title={props.feeTitle}
-          balance={props.feeBalance}
-          isArrear={props.isArrear}
-          compact={showOther}
-        />
-        <VerticalDivider height={74} />
-        <GaugeCol
-          title={props.flowTitle}
-          valueText={props.flowValueText}
-          theme={metricThemes.flow}
-          ratio={props.flowRatio}
-          dial={dial}
-          compact={showOther}
-        />
-        {showOther ? (
-          <>
-            <VerticalDivider height={74} />
-            <GaugeCol
-              title={props.otherTitle || "定向流量"}
-              valueText={props.otherValueText || "0MB"}
-              theme={metricThemes.flowDir}
-              ratio={props.otherRatio ?? 0}
-              dial={dial}
-              compact
-            />
-          </>
-        ) : null}
-        <VerticalDivider height={74} />
-        <GaugeCol
-          title={props.voiceTitle}
-          valueText={props.voiceValueText}
-          theme={metricThemes.voice}
-          ratio={props.voiceRatio}
-          dial={dial}
-          compact={showOther}
-        />
-      </HStack>
-    </VStack>
-  )
-}
-
-export function MediumLayout(props: MediumAndLargeProps) {
-  if (props.layout === "ModernCard") return <MediumModern {...props} />
-  return <MediumRings {...props} />
-}
-
 // ==================== 大号：一体化全景看板 ====================
 
 export function LargeLayout(props: MediumAndLargeProps) {
   const showOther = !!(props.otherTitle && props.otherValueText)
-  const dial = props.layout === "DialRing"
   const feeAccent = props.isArrear ? RED : BLUE
 
   const DetailRow = (p: {
@@ -400,7 +286,6 @@ export function LargeLayout(props: MediumAndLargeProps) {
       <TopBrandBar mobileMasked={props.mobileMasked} time={props.updateTime} sourceTag={props.sourceTag} />
       <ThinDivider />
 
-      {/* 话费余额区（直接平铺于画布） */}
       <HStack alignment="lastTextBaseline" spacing={4} frame={{ maxWidth: "infinity" }}>
         <VStack alignment="leading" spacing={2}>
           <Text font={11} fontWeight="medium" foregroundStyle={SUB}>
@@ -434,14 +319,12 @@ export function LargeLayout(props: MediumAndLargeProps) {
 
       <ThinDivider />
 
-      {/* 中段环形仪表 */}
       <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity", height: 100 }}>
         <GaugeCol
           title={props.flowTitle}
           valueText={props.flowValueText}
           theme={metricThemes.flow}
           ratio={props.flowRatio}
-          dial={dial}
           compact={showOther}
         />
         {showOther ? (
@@ -452,7 +335,6 @@ export function LargeLayout(props: MediumAndLargeProps) {
               valueText={props.otherValueText || "0MB"}
               theme={metricThemes.flowDir}
               ratio={props.otherRatio ?? 0}
-              dial={dial}
               compact
             />
           </>
@@ -463,14 +345,12 @@ export function LargeLayout(props: MediumAndLargeProps) {
           valueText={props.voiceValueText}
           theme={metricThemes.voice}
           ratio={props.voiceRatio}
-          dial={dial}
           compact={showOther}
         />
       </HStack>
 
       <ThinDivider />
 
-      {/* 底部详细进度列表 */}
       <VStack alignment="leading" spacing={showOther ? 9 : 13} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <Spacer minLength={0} />
         <DetailRow
