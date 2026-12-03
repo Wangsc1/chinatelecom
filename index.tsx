@@ -849,31 +849,66 @@ function SettingsView() {
         {/* 3. 小组件外观 */}
         <Section header={<Text>小组件外观</Text>}>
           <Toggle
-            title="小号合并总流量"
             value={settings.smallMiniBarUseTotalFlow}
             onChanged={(v: boolean) => patchUi({ smallMiniBarUseTotalFlow: v })}
-          />
+          >
+            <SettingControlLabel
+              icon="square.grid.2x2.fill"
+              title="小号合并总流量"
+              subtitle="小号组件仅显示总流量与语音"
+              fgColor={BLUE}
+              bgColor={ICON_BG.blue}
+            />
+          </Toggle>
 
           <Toggle
-            title="三卡简洁布局"
             value={settings.mediumUseThreeCard}
             onChanged={(v: boolean) => patchUi({ mediumUseThreeCard: v })}
-          />
+          >
+            <SettingControlLabel
+              icon="rectangle.split.2x1.fill"
+              title="三卡简洁布局"
+              subtitle="中 / 大号隐藏定向，合并为总流量"
+              fgColor={INDIGO}
+              bgColor={ICON_BG.indigo}
+            />
+          </Toggle>
 
           <Toggle
-            title="显示剩余比例"
             value={settings.showRemainRatio}
             onChanged={(v: boolean) => patchUi({ showRemainRatio: v })}
-          />
+          >
+            <SettingControlLabel
+              icon="chart.pie.fill"
+              title="显示剩余比例"
+              subtitle="开启按剩余展示，关闭按已用展示"
+              fgColor={GREEN}
+              bgColor={ICON_BG.green}
+            />
+          </Toggle>
 
           <Toggle
-            title="总流量含定向"
             value={settings.includeDirectionalInTotal}
             onChanged={(v: boolean) => patchUi({ includeDirectionalInTotal: v })}
-          />
+          >
+            <SettingControlLabel
+              icon="sparkles"
+              title="总流量含定向"
+              subtitle="统计总流量时计入定向流量"
+              fgColor={ORANGE}
+              bgColor={ICON_BG.orange}
+            />
+          </Toggle>
 
           <Picker
-            title="刷新间隔"
+            label={
+              <SettingControlLabel
+                icon="clock.fill"
+                title="刷新间隔"
+                fgColor={BLUE}
+                bgColor={ICON_BG.blue}
+              />
+            }
             value={settings.refreshInterval}
             pickerStyle="menu"
             onChanged={(v: number) => patchUi({ refreshInterval: Number(v) || 180 })}
