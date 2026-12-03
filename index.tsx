@@ -139,10 +139,11 @@ function LabeledInputRow(props: {
   value: string
   prompt: string
   secure?: boolean
+  onToggleSecure?: () => void
   onChanged: (v: string) => void
 }) {
   return (
-    <HStack alignment="center" spacing={12} frame={{ maxWidth: "infinity" }}>
+    <HStack alignment="center" spacing={10} frame={{ maxWidth: "infinity" }}>
       <Text frame={{ width: 72, alignment: "leading" as any }} foregroundStyle={FG} lineLimit={1}>
         {props.label}
       </Text>
@@ -164,6 +165,15 @@ function LabeledInputRow(props: {
       {props.value.length > 0 ? (
         <Button buttonStyle="plain" action={() => props.onChanged("")}>
           <Image systemName="xmark.circle.fill" font={16} foregroundStyle="tertiaryLabel" />
+        </Button>
+      ) : null}
+      {props.onToggleSecure ? (
+        <Button buttonStyle="plain" action={props.onToggleSecure}>
+          <Image
+            systemName={props.secure ? "eye" : "eye.slash"}
+            font={15}
+            foregroundStyle="secondaryLabel"
+          />
         </Button>
       ) : null}
     </HStack>
@@ -273,8 +283,14 @@ function AccountEditPage(props: {
         }
       >
         <LabeledInputRow label="手机号" value={mobile} prompt="请输入中国电信手机号" onChanged={setMobile} />
-        <LabeledInputRow label="服务密码" value={password} prompt="请输入服务密码" secure={!showPwd} onChanged={setPassword} />
-        <Toggle title="显示明文密码" value={showPwd} onChanged={setShowPwd} />
+        <LabeledInputRow
+          label="服务密码"
+          value={password}
+          prompt="请输入服务密码"
+          secure={!showPwd}
+          onToggleSecure={() => setShowPwd((v) => !v)}
+          onChanged={setPassword}
+        />
         <LabeledInputRow label="备注名称" value={name} prompt="选填，如：主号 / 副卡" onChanged={setName} />
         <LabeledInputRow label="设备 ID" value={deviceID} prompt="选填，留空自动生成" onChanged={setDeviceID} />
       </Section>
