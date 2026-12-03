@@ -1,4 +1,4 @@
-// theme.tsx — 中国电信现代 iOS 视觉系统（通透渐变底 + 细描边玻璃卡 + 官方矢量标志）
+// theme.tsx — 中国电信一体通透画布视觉系统（无内层套框，极细分隔线 + 官方矢量标志）
 
 import {
   Button,
@@ -6,12 +6,8 @@ import {
   Image,
   ProgressView,
   Rectangle,
-  RoundedRectangle,
   SVG,
   Text,
-  VStack,
-  Widget,
-  ZStack,
 } from "scripting"
 import { RefreshTelecomIntent } from "./app_intents"
 import { clamp01 } from "./telecomApi"
@@ -19,51 +15,36 @@ import { clamp01 } from "./telecomApi"
 export type DC = { light: string; dark: string }
 export const C = (light: string, dark: string): DC => ({ light, dark })
 
-// 极简通透画布渐变（浅色雪白→淡银蓝，深色深空石墨黑）
+// 一体化通透画布（浅色纯白微雾，深色深空石墨黑）
 export const WIDGET_BG = {
   light: {
     gradient: [
       { color: "#FFFFFF", location: 0 },
-      { color: "#F6F8FB", location: 0.55 },
-      { color: "#EBF2FA", location: 1 },
+      { color: "#FAFBFD", location: 0.6 },
+      { color: "#F2F6FC", location: 1 },
     ],
-    startPoint: { x: 0.15, y: 0 },
-    endPoint: { x: 0.85, y: 1 },
+    startPoint: { x: 0.2, y: 0 },
+    endPoint: { x: 0.8, y: 1 },
   },
   dark: {
     gradient: [
-      { color: "#1C2129", location: 0 },
-      { color: "#151921", location: 0.55 },
-      { color: "#0E1218", location: 1 },
+      { color: "#1C2028", location: 0 },
+      { color: "#151921", location: 0.6 },
+      { color: "#0F131A", location: 1 },
     ],
-    startPoint: { x: 0.15, y: 0 },
-    endPoint: { x: 0.85, y: 1 },
+    startPoint: { x: 0.2, y: 0 },
+    endPoint: { x: 0.8, y: 1 },
   },
 } as any
 
-// 文字与分隔线
+// 文字与极细分界线
 export const FG = C("#111827", "#F8FAFC")
 export const SUB = C("#64748B", "#94A3B8")
 export const TERTIARY = C("#94A3B8", "#64748B")
-export const DIVIDER = C("rgba(15, 23, 42, 0.075)", "rgba(255, 255, 255, 0.085)")
+export const DIVIDER = C("rgba(15, 23, 42, 0.08)", "rgba(255, 255, 255, 0.10)")
 export const PILL_BG = C("rgba(118, 118, 128, 0.12)", "rgba(142, 142, 147, 0.22)")
 
-// 玻璃表面与 0.6pt 细描边
-export const SURFACE_BG = C("rgba(255, 255, 255, 0.86)", "rgba(255, 255, 255, 0.068)")
-export const TRANSPARENT_SURFACE_BG = C("rgba(255, 255, 255, 0.68)", "rgba(15, 23, 42, 0.48)")
-export const SURFACE_BORDER = C("rgba(15, 23, 42, 0.07)", "rgba(255, 255, 255, 0.10)")
-
-// 柔和语义浅底色块
-export const SOFT_BG = {
-  blue: C("rgba(0, 122, 255, 0.10)", "rgba(10, 132, 255, 0.18)"),
-  green: C("rgba(52, 199, 89, 0.11)", "rgba(48, 209, 88, 0.17)"),
-  purple: C("rgba(124, 58, 237, 0.10)", "rgba(167, 139, 250, 0.17)"),
-  orange: C("rgba(255, 149, 0, 0.11)", "rgba(255, 159, 10, 0.17)"),
-  red: C("rgba(255, 59, 48, 0.11)", "rgba(255, 69, 58, 0.20)"),
-  gray: C("rgba(142, 142, 147, 0.12)", "rgba(142, 142, 147, 0.20)"),
-} as const
-
-// 语义强调色（Apple HIG 系统校准色）
+// 语义强调色（克制高对比）
 export const BLUE = C("#0055A6", "#4DA8FF")
 export const GREEN = C("#16A34A", "#30D158")
 export const INDIGO = C("#6D28D9", "#A78BFA")
@@ -71,11 +52,11 @@ export const ORANGE = C("#EA580C", "#FF9F0A")
 export const RED = C("#DC2626", "#FF453A")
 
 export const metricThemes = {
-  fee: { tint: BLUE, softBg: SOFT_BG.blue, icon: "yensign.circle.fill" },
-  flow: { tint: GREEN, softBg: SOFT_BG.green, icon: "antenna.radiowaves.left.and.right" },
-  flowDir: { tint: INDIGO, softBg: SOFT_BG.purple, icon: "sparkles" },
-  voice: { tint: ORANGE, softBg: SOFT_BG.orange, icon: "phone.fill" },
-  danger: { tint: RED, softBg: SOFT_BG.red, icon: "exclamationmark.triangle.fill" },
+  fee: { tint: BLUE, icon: "yensign.circle.fill" },
+  flow: { tint: GREEN, icon: "antenna.radiowaves.left.and.right" },
+  flowDir: { tint: INDIGO, icon: "sparkles" },
+  voice: { tint: ORANGE, icon: "phone.fill" },
+  danger: { tint: RED, icon: "exclamationmark.triangle.fill" },
 } as const
 
 export type MetricTheme = (typeof metricThemes)[keyof typeof metricThemes]
@@ -97,70 +78,28 @@ export const TELECOM_SVG = {
 }
 
 export function TelecomLogo(props: { size?: number }) {
-  const size = props.size ?? 18
+  const size = props.size ?? 16
   return <SVG code={TELECOM_SVG} resizable frame={{ width: size, height: size }} />
-}
-
-export function isTransparentMode(): boolean {
-  try {
-    return !!(Widget.isTransparentMode || Widget.isBlurMode || Widget.isTransparentBackground)
-  } catch {
-    return false
-  }
-}
-
-export function surfaceFill(custom?: DC): DC {
-  if (custom) return custom
-  return isTransparentMode() ? TRANSPARENT_SURFACE_BG : SURFACE_BG
-}
-
-/** 细描边柔底玻璃卡片（对齐 scriptgit SoftCard，外层承接背景与 0.6pt 描边，内层承接边距） */
-export function SoftCard(props: {
-  children: any
-  cornerRadius?: number
-  bg?: DC
-  padding?: { horizontal?: number; vertical?: number; top?: number; bottom?: number; leading?: number; trailing?: number } | number
-  spacing?: number
-  alignment?: "leading" | "center" | "trailing"
-  fillHeight?: boolean
-}) {
-  const radius = props.cornerRadius ?? 12
-  const align = props.alignment ?? "leading"
-  const frameAlign = align === "center" ? "center" : align === "trailing" ? "topTrailing" : "topLeading"
-  const pad = props.padding ?? { horizontal: 10, vertical: 8 }
-  const outerFrame = props.fillHeight
-    ? { maxWidth: "infinity", maxHeight: "infinity", alignment: frameAlign as any }
-    : { maxWidth: "infinity", alignment: frameAlign as any }
-
-  return (
-    <VStack
-      frame={outerFrame}
-      background={<RoundedRectangle cornerRadius={radius} fill={surfaceFill(props.bg)} />}
-      overlay={
-        <RoundedRectangle
-          cornerRadius={radius}
-          stroke={{ shapeStyle: SURFACE_BORDER, strokeStyle: { lineWidth: 0.6 } }}
-        />
-      }
-    >
-      <VStack alignment={align} spacing={props.spacing ?? 4} padding={pad} frame={outerFrame}>
-        {props.children}
-      </VStack>
-    </VStack>
-  )
 }
 
 export function ThinDivider() {
   return <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", height: 0.5 }} />
 }
 
-/** iOS 原生平滑线性进度条 */
+export function VerticalDivider(props: { height?: number }) {
+  return (
+    <Rectangle
+      fill={DIVIDER}
+      frame={props.height ? { width: 0.5, height: props.height } : { width: 0.5, maxHeight: "infinity" }}
+    />
+  )
+}
+
 export function LinearBar(props: { ratio: number; tint: DC }) {
   const r = clamp01(props.ratio)
   return <ProgressView value={r} total={1} progressViewStyle="linear" tint={props.tint} />
 }
 
-/** 顶栏可点击刷新时间 */
 export function HeaderRefreshButton(props: { time: string; sourceTag?: string; compact?: boolean }) {
   const label =
     !props.compact && props.sourceTag && props.sourceTag !== "实时"
@@ -175,23 +114,5 @@ export function HeaderRefreshButton(props: { time: string; sourceTag?: string; c
         </Text>
       </HStack>
     </Button>
-  )
-}
-
-/** 精致浅色胶囊标签 */
-export function StatusPill(props: { text: string; color: DC; bg: DC; font?: number }) {
-  return (
-    <ZStack alignment="center" background={<RoundedRectangle cornerRadius={6} fill={props.bg} />} fixedSize>
-      <Text
-        font={props.font ?? 9.5}
-        fontWeight="semibold"
-        monospacedDigit
-        foregroundStyle={props.color}
-        lineLimit={1}
-        padding={{ horizontal: 6, vertical: 2 }}
-      >
-        {props.text}
-      </Text>
-    </ZStack>
   )
 }

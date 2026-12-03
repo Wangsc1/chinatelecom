@@ -3,7 +3,7 @@
 import { AccessoryWidgetBackground, HStack, Image, Spacer, Text, VStack, Widget, ZStack } from "scripting"
 import type { UiSettings } from "../settings"
 import { buildUsageStat, formatFlowMB, type CarrierData } from "../telecomApi"
-import { FG, ORANGE, SUB, SoftCard, TelecomLogo, WIDGET_BG } from "../theme"
+import { FG, ORANGE, SUB, TelecomLogo, WIDGET_BG } from "../theme"
 import { LargeLayout, MediumLayout } from "./medium"
 import { SmallLayout } from "./small"
 
@@ -23,33 +23,31 @@ export function WidgetStatusCard(props: {
   return (
     <VStack
       alignment="center"
-      spacing={0}
-      padding={{ horizontal: 14, vertical: 12 }}
+      spacing={6}
+      padding={{ horizontal: 16, vertical: 14 }}
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
       widgetBackground={WIDGET_BG}
     >
       <Spacer />
-      <SoftCard cornerRadius={13} padding={{ horizontal: 12, vertical: 12 }} spacing={6} alignment="center">
-        <HStack alignment="center" spacing={6}>
-          {props.isError ? (
-            <Image systemName="exclamationmark.triangle.fill" font={15} foregroundStyle={ORANGE} />
-          ) : (
-            <TelecomLogo size={20} />
-          )}
-          <Text font={13} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
-            {props.title}
-          </Text>
-        </HStack>
-        <Text
-          font={11}
-          foregroundStyle={SUB}
-          lineLimit={3}
-          multilineTextAlignment="center"
-          minimumScaleFactor={0.8}
-        >
-          {props.message}
+      <HStack alignment="center" spacing={6}>
+        {props.isError ? (
+          <Image systemName="exclamationmark.triangle.fill" font={16} foregroundStyle={ORANGE} />
+        ) : (
+          <TelecomLogo size={20} />
+        )}
+        <Text font={13.5} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
+          {props.title}
         </Text>
-      </SoftCard>
+      </HStack>
+      <Text
+        font={11.5}
+        foregroundStyle={SUB}
+        lineLimit={3}
+        multilineTextAlignment="center"
+        minScaleFactor={0.8}
+      >
+        {props.message}
+      </Text>
       <Spacer />
     </VStack>
   )
@@ -115,10 +113,10 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
           <Text font={8} foregroundStyle={SUB} lineLimit={1}>
             电信
           </Text>
-          <Text font={13} fontWeight="bold" monospacedDigit lineLimit={1} minimumScaleFactor={0.65} widgetAccentable>
+          <Text font={13} fontWeight="bold" monospacedDigit lineLimit={1} minScaleFactor={0.6} widgetAccentable>
             {`¥${data.fee.balance}`}
           </Text>
-          <Text font={8.5} monospacedDigit foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.7}>
+          <Text font={8.5} monospacedDigit foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.65}>
             {totalFlowValueText}
           </Text>
         </VStack>
@@ -144,7 +142,7 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
             中国电信
           </Text>
           <Spacer />
-          <Text font={12} fontWeight="bold" monospacedDigit lineLimit={1} widgetAccentable>
+          <Text font={12} fontWeight="bold" monospacedDigit lineLimit={1} minScaleFactor={0.7} widgetAccentable>
             {`¥${data.fee.balance}`}
           </Text>
         </HStack>

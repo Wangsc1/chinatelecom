@@ -1,6 +1,6 @@
-// widgets/small.tsx — 小号小组件（2×2，对齐 scriptgit 精致细描边玻璃卡风格，9 种样式）
+// widgets/small.tsx — 小号小组件（2×2，一体化无套框设计，9 种样式）
 
-import { Circle, Gauge, HStack, Image, Spacer, Text, VStack, ZStack } from "scripting"
+import { Gauge, HStack, Image, Spacer, Text, VStack, ZStack } from "scripting"
 import type { SmallCardStyle } from "../settings"
 import { clamp01, formatPercent } from "../telecomApi"
 import {
@@ -9,11 +9,10 @@ import {
   HeaderRefreshButton,
   LinearBar,
   RED,
-  SOFT_BG,
   SUB,
-  SoftCard,
   TelecomLogo,
   ThinDivider,
+  VerticalDivider,
   WIDGET_BG,
   metricThemes,
   type MetricTheme,
@@ -50,12 +49,12 @@ export type SmallCardProps = {
   smallMiniBarUseTotalFlow?: boolean
 }
 
-function SmallShell(props: { children: any; spacing?: number; padding?: number }) {
+function SmallCanvas(props: { children: any; spacing?: number }) {
   return (
     <VStack
       alignment="leading"
       spacing={props.spacing ?? 7}
-      padding={props.padding ?? 12}
+      padding={{ horizontal: 14, vertical: 13 }}
       frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" as any }}
       widgetBackground={WIDGET_BG}
     >
@@ -64,15 +63,41 @@ function SmallShell(props: { children: any; spacing?: number; padding?: number }
   )
 }
 
-function SmallHeader(props: { time: string; title?: string }) {
+function SmallTopBar(props: { time: string }) {
   return (
     <HStack alignment="center" spacing={5} frame={{ maxWidth: "infinity" }}>
       <TelecomLogo size={15} />
       <Text font={12.5} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
-        {props.title ?? "中国电信"}
+        中国电信
       </Text>
       <Spacer minLength={2} />
       <HeaderRefreshButton time={props.time} compact />
+    </HStack>
+  )
+}
+
+function SmallFeeRow(props: { title: string; balance: string; isArrear?: boolean; size?: number }) {
+  const accent = props.isArrear ? RED : BLUE
+  return (
+    <HStack alignment="lastTextBaseline" spacing={2} frame={{ maxWidth: "infinity" }}>
+      <Text font={12.5} fontWeight="bold" foregroundStyle={accent} fixedSize>
+        ¥
+      </Text>
+      <Text
+        font={props.size ?? 23}
+        fontWeight="bold"
+        monospacedDigit
+        foregroundStyle={props.isArrear ? RED : FG}
+        lineLimit={1}
+        minScaleFactor={0.55}
+        widgetAccentable
+      >
+        {props.balance}
+      </Text>
+      <Text font={9.5} foregroundStyle={SUB} padding={{ leading: 2 }} lineLimit={1} fixedSize>
+        {props.title}
+      </Text>
+      <Spacer minLength={0} />
     </HStack>
   )
 }
@@ -83,7 +108,6 @@ function ProgressListSmall(props: SmallCardProps) {
   const useTotal = !!props.smallMiniBarUseTotalFlow
   const hasOther = !!(props.otherFlowLabel && props.otherFlowValue != null)
   const showOther = !useTotal && hasOther
-  const feeAccent = props.isArrear ? RED : BLUE
 
   const flowLabel = useTotal ? props.totalFlowLabel : props.flowLabel
   const flowVal = `${useTotal ? props.totalFlowValue : props.flowValue}${useTotal ? props.totalFlowUnit : props.flowUnit}`
@@ -95,17 +119,18 @@ function ProgressListSmall(props: SmallCardProps) {
     <VStack alignment="leading" spacing={p.dense ? 2.5 : 3.5} frame={{ maxWidth: "infinity" }}>
       <HStack alignment="center" spacing={4} frame={{ maxWidth: "infinity" }}>
         <Image systemName={p.theme.icon} font={p.dense ? 8.5 : 9.5} foregroundStyle={p.theme.tint} widgetAccentable />
-        <Text font={p.dense ? 9.5 : 10} fontWeight="medium" foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.75}>
+        <Text font={p.dense ? 9.5 : 10.5} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.75}>
           {p.label}
         </Text>
         <Spacer minLength={2} />
         <Text
-          font={p.dense ? 10.5 : 11.5}
+          font={p.dense ? 11 : 12}
           fontWeight="bold"
           monospacedDigit
           foregroundStyle={FG}
           lineLimit={1}
-          minimumScaleFactor={0.7}
+          minScaleFactor={0.65}
+          fixedSize={{ horizontal: true, vertical: false }}
           widgetAccentable
         >
           {p.value}
@@ -116,38 +141,11 @@ function ProgressListSmall(props: SmallCardProps) {
   )
 
   return (
-    <SmallShell spacing={showOther ? 5 : 6} padding={11}>
-      <SmallHeader time={props.updateTime} />
-
-      {/* 话费余额紧凑主行 */}
-      <HStack alignment="lastTextBaseline" spacing={2} frame={{ maxWidth: "infinity" }}>
-        <Text font={12} fontWeight="bold" foregroundStyle={feeAccent}>
-          ¥
-        </Text>
-        <Text
-          font={showOther ? 20 : 22}
-          fontWeight="bold"
-          monospacedDigit
-          foregroundStyle={props.isArrear ? RED : FG}
-          lineLimit={1}
-          minimumScaleFactor={0.65}
-          widgetAccentable
-        >
-          {props.feeBalance}
-        </Text>
-        <Text font={9.5} foregroundStyle={SUB} padding={{ leading: 2 }} lineLimit={1}>
-          {props.feeTitle}
-        </Text>
-        <Spacer />
-      </HStack>
-
-      {/* 玻璃细描边进度卡 */}
-      <SoftCard
-        cornerRadius={11}
-        padding={showOther ? { horizontal: 8, vertical: 6 } : { horizontal: 9, vertical: 8 }}
-        spacing={showOther ? 5 : 8}
-        fillHeight
-      >
+    <SmallCanvas spacing={showOther ? 5 : 7}>
+      <SmallTopBar time={props.updateTime} />
+      <SmallFeeRow title={props.feeTitle} balance={props.feeBalance} isArrear={props.isArrear} size={showOther ? 20 : 23} />
+      <ThinDivider />
+      <VStack alignment="leading" spacing={showOther ? 5 : 8} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <Spacer minLength={0} />
         <Row label={flowLabel} value={flowVal} ratio={flowRatio} theme={metricThemes.flow} dense={showOther} />
         {showOther ? (
@@ -161,139 +159,121 @@ function ProgressListSmall(props: SmallCardProps) {
         ) : null}
         <Row label={props.voiceLabel} value={voiceVal} ratio={props.voiceRatio} theme={metricThemes.voice} dense={showOther} />
         <Spacer minLength={0} />
-      </SoftCard>
-    </SmallShell>
+      </VStack>
+    </SmallCanvas>
   )
 }
 
-// ==================== 2. BalanceFocus（卡片宫格 · scriptgit 同款） ====================
-
-function BalanceFocusSmall(props: SmallCardProps) {
-  const feeAccent = props.isArrear ? RED : BLUE
-  const StatTile = (p: { theme: MetricTheme; label: string; value: string; unit: string }) => (
-    <SoftCard cornerRadius={10} bg={p.theme.softBg} padding={{ horizontal: 6, vertical: 7 }} spacing={2.5} alignment="center" fillHeight>
-      <Spacer minLength={0} />
-      <HStack alignment="center" spacing={3}>
-        <Image systemName={p.theme.icon} font={9.5} fontWeight="semibold" foregroundStyle={p.theme.tint} widgetAccentable />
-        <Text font={9.5} fontWeight="medium" foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.75}>
-          {p.label}
-        </Text>
-      </HStack>
-      <HStack alignment="lastTextBaseline" spacing={1.5}>
-        <Text
-          font={15}
-          fontWeight="bold"
-          monospacedDigit
-          foregroundStyle={FG}
-          lineLimit={1}
-          minimumScaleFactor={0.65}
-          widgetAccentable
-        >
-          {p.value}
-        </Text>
-        <Text font={8.5} fontWeight="medium" foregroundStyle={SUB} lineLimit={1}>
-          {p.unit}
-        </Text>
-      </HStack>
-      <Spacer minLength={0} />
-    </SoftCard>
-  )
-
-  return (
-    <SmallShell spacing={7} padding={11}>
-      <SmallHeader time={props.updateTime} />
-
-      <SoftCard
-        cornerRadius={11}
-        bg={props.isArrear ? SOFT_BG.red : SOFT_BG.blue}
-        padding={{ horizontal: 10, vertical: 8 }}
-        spacing={2}
-      >
-        <Text font={9.5} fontWeight="medium" foregroundStyle={SUB} lineLimit={1}>
-          {props.feeTitle}
-        </Text>
-        <HStack alignment="lastTextBaseline" spacing={2}>
-          <Text font={13} fontWeight="bold" foregroundStyle={feeAccent}>
-            ¥
-          </Text>
-          <Text
-            font={23}
-            fontWeight="bold"
-            monospacedDigit
-            foregroundStyle={props.isArrear ? RED : FG}
-            lineLimit={1}
-            minimumScaleFactor={0.65}
-            widgetAccentable
-          >
-            {props.feeBalance}
-          </Text>
-        </HStack>
-      </SoftCard>
-
-      <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        <StatTile theme={metricThemes.flow} label={props.totalFlowLabel} value={props.totalFlowValue} unit={props.totalFlowUnit} />
-        <StatTile theme={metricThemes.voice} label={props.voiceLabel} value={props.voiceValue} unit={props.voiceUnit} />
-      </HStack>
-    </SmallShell>
-  )
-}
-
-// ==================== 3. CompactList（紧凑清单） ====================
+// ==================== 2. CompactList（紧凑清单） ====================
 
 function CompactListSmall(props: SmallCardProps) {
   const useTotal = !!props.smallMiniBarUseTotalFlow
   const hasOther = !!(props.otherFlowLabel && props.otherFlowValue != null)
   const showOther = !useTotal && hasOther
-  const feeAccent = props.isArrear ? RED : BLUE
 
   const flowLabel = useTotal ? props.totalFlowLabel : props.flowLabel
   const flowVal = `${useTotal ? props.totalFlowValue : props.flowValue}${useTotal ? props.totalFlowUnit : props.flowUnit}`
   const otherVal = `${props.otherFlowValue ?? "0"}${props.otherFlowUnit ?? "GB"}`
   const voiceVal = `${props.voiceValue}${props.voiceUnit}`
 
-  const Row = (p: { label: string; value: string; theme: MetricTheme }) => (
+  const Line = (p: { label: string; value: string; theme: MetricTheme }) => (
     <HStack alignment="center" spacing={5} frame={{ maxWidth: "infinity" }}>
       <Image systemName={p.theme.icon} font={10} foregroundStyle={p.theme.tint} frame={{ width: 13 }} widgetAccentable />
-      <Text font={10.5} foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.75}>
+      <Text font={10.5} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.75}>
         {p.label}
       </Text>
       <Spacer minLength={2} />
-      <Text font={12} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minimumScaleFactor={0.65}>
+      <Text
+        font={12}
+        fontWeight="bold"
+        monospacedDigit
+        foregroundStyle={FG}
+        lineLimit={1}
+        minScaleFactor={0.65}
+        fixedSize={{ horizontal: true, vertical: false }}
+      >
         {p.value}
       </Text>
     </HStack>
   )
 
   return (
-    <SmallShell spacing={6} padding={11}>
-      <SmallHeader time={props.updateTime} />
+    <SmallCanvas spacing={7}>
+      <SmallTopBar time={props.updateTime} />
+      <SmallFeeRow title={props.feeTitle} balance={props.feeBalance} isArrear={props.isArrear} />
+      <ThinDivider />
+      <VStack alignment="leading" spacing={showOther ? 7 : 10} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+        <Spacer minLength={0} />
+        <Line label={flowLabel} value={flowVal} theme={metricThemes.flow} />
+        {showOther ? <Line label={props.otherFlowLabel || "定向流量"} value={otherVal} theme={metricThemes.flowDir} /> : null}
+        <Line label={props.voiceLabel} value={voiceVal} theme={metricThemes.voice} />
+        <Spacer minLength={0} />
+      </VStack>
+    </SmallCanvas>
+  )
+}
 
-      <HStack alignment="lastTextBaseline" spacing={2}>
-        <Text font={12} fontWeight="bold" foregroundStyle={feeAccent}>
-          ¥
-        </Text>
-        <Text font={22} fontWeight="bold" monospacedDigit foregroundStyle={props.isArrear ? RED : FG} lineLimit={1} minimumScaleFactor={0.65}>
-          {props.feeBalance}
-        </Text>
-        <Text font={9.5} foregroundStyle={SUB} padding={{ leading: 2 }}>
-          {props.feeTitle}
+// ==================== 3. BalanceFocus（上下分栏） ====================
+
+function BalanceFocusSmall(props: SmallCardProps) {
+  const Col = (p: { theme: MetricTheme; label: string; value: string; unit: string }) => (
+    <VStack alignment="leading" spacing={3} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
+      <HStack alignment="center" spacing={3.5}>
+        <Image systemName={p.theme.icon} font={9.5} foregroundStyle={p.theme.tint} widgetAccentable />
+        <Text font={9.5} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.75}>
+          {p.label}
         </Text>
       </HStack>
+      <HStack alignment="lastTextBaseline" spacing={1.5}>
+        <Text
+          font={16}
+          fontWeight="bold"
+          monospacedDigit
+          foregroundStyle={FG}
+          lineLimit={1}
+          minScaleFactor={0.6}
+          widgetAccentable
+        >
+          {p.value}
+        </Text>
+        <Text font={9} foregroundStyle={SUB} lineLimit={1} fixedSize>
+          {p.unit}
+        </Text>
+      </HStack>
+    </VStack>
+  )
 
-      <SoftCard cornerRadius={11} padding={{ horizontal: 9, vertical: 7 }} spacing={showOther ? 5 : 8} fillHeight>
-        <Spacer minLength={0} />
-        <Row label={flowLabel} value={flowVal} theme={metricThemes.flow} />
-        <ThinDivider />
-        {showOther ? (
-          <>
-            <Row label={props.otherFlowLabel || "定向流量"} value={otherVal} theme={metricThemes.flowDir} />
-            <ThinDivider />
-          </>
-        ) : null}
-        <Row label={props.voiceLabel} value={voiceVal} theme={metricThemes.voice} />
-        <Spacer minLength={0} />
-      </SoftCard>
-    </SmallShell>
+  return (
+    <SmallCanvas spacing={8}>
+      <SmallTopBar time={props.updateTime} />
+      <VStack alignment="leading" spacing={1} frame={{ maxWidth: "infinity" }}>
+        <Text font={10} foregroundStyle={SUB}>
+          {props.feeTitle}
+        </Text>
+        <HStack alignment="lastTextBaseline" spacing={2}>
+          <Text font={14} fontWeight="bold" foregroundStyle={props.isArrear ? RED : BLUE} fixedSize>
+            ¥
+          </Text>
+          <Text
+            font={27}
+            fontWeight="bold"
+            monospacedDigit
+            foregroundStyle={props.isArrear ? RED : FG}
+            lineLimit={1}
+            minScaleFactor={0.55}
+            widgetAccentable
+          >
+            {props.feeBalance}
+          </Text>
+        </HStack>
+      </VStack>
+      <ThinDivider />
+      <HStack alignment="center" spacing={10} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+        <Col theme={metricThemes.flow} label={props.totalFlowLabel} value={props.totalFlowValue} unit={props.totalFlowUnit} />
+        <VerticalDivider height={32} />
+        <Col theme={metricThemes.voice} label={props.voiceLabel} value={props.voiceValue} unit={props.voiceUnit} />
+      </HStack>
+    </SmallCanvas>
   )
 }
 
@@ -301,14 +281,11 @@ function CompactListSmall(props: SmallCardProps) {
 
 function DualGaugesSmall(props: SmallCardProps) {
   const Empty = <Text font={1}> </Text>
-  const feeAccent = props.isArrear ? RED : BLUE
-
-  const RingTile = (p: { theme: MetricTheme; label: string; value: string; unit: string; ratio: number }) => {
+  const RingCol = (p: { theme: MetricTheme; label: string; value: string; unit: string; ratio: number }) => {
     const r = clamp01(p.ratio)
     return (
-      <SoftCard cornerRadius={11} padding={{ horizontal: 5, vertical: 6 }} spacing={3} alignment="center" fillHeight>
-        <Spacer minLength={0} />
-        <ZStack frame={{ width: 44, height: 44 }}>
+      <VStack alignment="center" spacing={4} frame={{ maxWidth: "infinity" }}>
+        <ZStack frame={{ width: 48, height: 48 }}>
           <Gauge
             value={r}
             min={0}
@@ -318,46 +295,53 @@ function DualGaugesSmall(props: SmallCardProps) {
             gaugeStyle="accessoryCircularCapacity"
             tint={p.theme.tint}
           />
-          <Text font={10.5} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minimumScaleFactor={0.7}>
+          <Text font={10.5} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.7}>
             {`${formatPercent(r)}%`}
           </Text>
         </ZStack>
-        <Text font={11} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minimumScaleFactor={0.65}>
+        <Text font={11.5} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.6}>
           {`${p.value}${p.unit}`}
         </Text>
-        <Text font={8.5} foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.75}>
+        <Text font={9} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.75}>
           {p.label}
         </Text>
-        <Spacer minLength={0} />
-      </SoftCard>
+      </VStack>
     )
   }
 
   return (
-    <SmallShell spacing={7} padding={11}>
+    <SmallCanvas spacing={6}>
       <HStack alignment="center" spacing={5} frame={{ maxWidth: "infinity" }}>
-        <TelecomLogo size={16} />
-        <HStack alignment="lastTextBaseline" spacing={1}>
-          <Text font={11} fontWeight="bold" foregroundStyle={feeAccent}>
+        <TelecomLogo size={15} />
+        <HStack alignment="lastTextBaseline" spacing={1.5}>
+          <Text font={11} fontWeight="bold" foregroundStyle={props.isArrear ? RED : BLUE} fixedSize>
             ¥
           </Text>
-          <Text font={16} fontWeight="bold" monospacedDigit foregroundStyle={props.isArrear ? RED : FG} lineLimit={1} minimumScaleFactor={0.65}>
+          <Text
+            font={16}
+            fontWeight="bold"
+            monospacedDigit
+            foregroundStyle={props.isArrear ? RED : FG}
+            lineLimit={1}
+            minScaleFactor={0.6}
+          >
             {props.feeBalance}
           </Text>
         </HStack>
         <Spacer minLength={2} />
         <HeaderRefreshButton time={props.updateTime} compact />
       </HStack>
-
+      <ThinDivider />
       <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        <RingTile
+        <RingCol
           theme={metricThemes.flow}
           label={props.totalFlowLabel}
           value={props.totalFlowValue}
           unit={props.totalFlowUnit}
           ratio={props.totalFlowRatio}
         />
-        <RingTile
+        <VerticalDivider height={74} />
+        <RingCol
           theme={metricThemes.voice}
           label={props.voiceLabel}
           value={props.voiceValue}
@@ -365,212 +349,162 @@ function DualGaugesSmall(props: SmallCardProps) {
           ratio={props.voiceRatio}
         />
       </HStack>
-    </SmallShell>
+    </SmallCanvas>
   )
 }
 
-// ==================== 5. TripleRows（三条信息卡） ====================
+// ==================== 5. TripleRows（三行通栏） ====================
 
 function TripleRowsSmall(props: SmallCardProps) {
-  const CardRow = (p: { theme: MetricTheme; title: string; value: string; unit: string; logo?: boolean }) => (
-    <SoftCard cornerRadius={10} bg={p.theme.softBg} padding={{ horizontal: 9, vertical: 6 }} spacing={0} fillHeight>
-      <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        <VStack alignment="leading" spacing={1}>
-          <Text font={9} foregroundStyle={SUB} lineLimit={1}>
-            {p.title}
+  const Row = (p: { theme: MetricTheme; title: string; value: string; unit: string; logo?: boolean }) => (
+    <HStack alignment="center" spacing={8} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+      <VStack alignment="leading" spacing={1}>
+        <Text font={9.5} foregroundStyle={SUB} lineLimit={1}>
+          {p.title}
+        </Text>
+        <HStack alignment="lastTextBaseline" spacing={2}>
+          <Text font={16} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.6}>
+            {p.value}
           </Text>
-          <HStack alignment="lastTextBaseline" spacing={2}>
-            <Text font={15} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minimumScaleFactor={0.65}>
-              {p.value}
-            </Text>
-            <Text font={9} foregroundStyle={SUB} lineLimit={1}>
-              {p.unit}
-            </Text>
-          </HStack>
-        </VStack>
-        <Spacer />
-        {p.logo ? <TelecomLogo size={19} /> : <Image systemName={p.theme.icon} font={14} foregroundStyle={p.theme.tint} widgetAccentable />}
-      </HStack>
-    </SoftCard>
-  )
-
-  return (
-    <SmallShell spacing={6} padding={11}>
-      <CardRow theme={props.isArrear ? metricThemes.danger : metricThemes.fee} title={props.feeTitle} value={props.feeBalance} unit={props.feeUnit} logo />
-      <CardRow theme={metricThemes.flow} title={props.totalFlowLabel} value={props.totalFlowValue} unit={props.totalFlowUnit} />
-      <CardRow theme={metricThemes.voice} title={props.voiceLabel} value={props.voiceValue} unit={props.voiceUnit} />
-    </SmallShell>
-  )
-}
-
-// ==================== 6. IconCells（圆标信息卡） ====================
-
-function IconCellsSmall(props: SmallCardProps) {
-  const Cell = (p: { theme: MetricTheme; title: string; value: string; unit: string; logo?: boolean }) => (
-    <SoftCard cornerRadius={10} padding={{ horizontal: 8, vertical: 6 }} spacing={0} fillHeight>
-      <HStack alignment="center" spacing={8} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        <ZStack
-          alignment="center"
-          frame={{ width: 26, height: 26 }}
-          background={<Circle fill={p.theme.softBg} />}
-        >
-          {p.logo ? <TelecomLogo size={16} /> : <Image systemName={p.theme.icon} font={11.5} foregroundStyle={p.theme.tint} widgetAccentable />}
-        </ZStack>
-        <VStack alignment="leading" spacing={0.5}>
-          <HStack alignment="lastTextBaseline" spacing={2}>
-            <Text font={14} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minimumScaleFactor={0.65}>
-              {p.value}
-            </Text>
-            <Text font={9} foregroundStyle={SUB} lineLimit={1}>
-              {p.unit}
-            </Text>
-          </HStack>
-          <Text font={9} foregroundStyle={SUB} lineLimit={1}>
-            {p.title}
+          <Text font={9.5} foregroundStyle={SUB} lineLimit={1} fixedSize>
+            {p.unit}
           </Text>
-        </VStack>
-        <Spacer />
-      </HStack>
-    </SoftCard>
-  )
-
-  return (
-    <SmallShell spacing={6} padding={11}>
-      <Cell theme={props.isArrear ? metricThemes.danger : metricThemes.fee} title={props.feeTitle} value={props.feeBalance} unit={props.feeUnit} logo />
-      <Cell theme={metricThemes.flow} title={props.totalFlowLabel} value={props.totalFlowValue} unit={props.totalFlowUnit} />
-      <Cell theme={metricThemes.voice} title={props.voiceLabel} value={props.voiceValue} unit={props.voiceUnit} />
-    </SmallShell>
-  )
-}
-
-// ==================== 7. DualList（上余额下列表） ====================
-
-function DualListSmall(props: SmallCardProps) {
-  const showOther = !!(props.otherFlowLabel && props.otherFlowValue != null)
-  const feeAccent = props.isArrear ? RED : BLUE
-
-  const Row = (p: { theme: MetricTheme; label: string; value: string }) => (
-    <HStack alignment="center" spacing={5} frame={{ maxWidth: "infinity" }}>
-      <Image systemName={p.theme.icon} font={9.5} foregroundStyle={p.theme.tint} frame={{ width: 12 }} widgetAccentable />
-      <Text font={10} foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.75}>
-        {p.label}
-      </Text>
-      <Spacer minLength={2} />
-      <Text font={11.5} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minimumScaleFactor={0.65}>
-        {p.value}
-      </Text>
+        </HStack>
+      </VStack>
+      <Spacer />
+      {p.logo ? <TelecomLogo size={18} /> : <Image systemName={p.theme.icon} font={13.5} foregroundStyle={p.theme.tint} widgetAccentable />}
     </HStack>
   )
 
   return (
-    <SmallShell spacing={6} padding={11}>
-      <SoftCard cornerRadius={10} bg={props.isArrear ? SOFT_BG.red : SOFT_BG.blue} padding={{ horizontal: 9, vertical: 7 }} spacing={2}>
-        <HStack alignment="center" spacing={4}>
-          <TelecomLogo size={14} />
-          <Text font={9.5} fontWeight="medium" foregroundStyle={SUB} lineLimit={1}>
-            {props.feeTitle}
-          </Text>
-          <Spacer />
-          <HeaderRefreshButton time={props.updateTime} compact />
-        </HStack>
-        <HStack alignment="lastTextBaseline" spacing={2}>
-          <Text font={12} fontWeight="bold" foregroundStyle={feeAccent}>
-            ¥
-          </Text>
-          <Text font={20} fontWeight="bold" monospacedDigit foregroundStyle={props.isArrear ? RED : FG} lineLimit={1} minimumScaleFactor={0.65}>
-            {props.feeBalance}
-          </Text>
-        </HStack>
-      </SoftCard>
-
-      <SoftCard cornerRadius={10} padding={{ horizontal: 9, vertical: 6 }} spacing={showOther ? 4.5 : 7} fillHeight>
-        <Spacer minLength={0} />
-        <Row theme={metricThemes.flow} label={props.flowLabel} value={`${props.flowValue}${props.flowUnit}`} />
-        <ThinDivider />
-        {showOther ? (
-          <>
-            <Row theme={metricThemes.flowDir} label={props.otherFlowLabel || "定向流量"} value={`${props.otherFlowValue}${props.otherFlowUnit}`} />
-            <ThinDivider />
-          </>
-        ) : null}
-        <Row theme={metricThemes.voice} label={props.voiceLabel} value={`${props.voiceValue}${props.voiceUnit}`} />
-        <Spacer minLength={0} />
-      </SoftCard>
-    </SmallShell>
+    <SmallCanvas spacing={5}>
+      <Row theme={props.isArrear ? metricThemes.danger : metricThemes.fee} title={props.feeTitle} value={props.feeBalance} unit={props.feeUnit} logo />
+      <ThinDivider />
+      <Row theme={metricThemes.flow} title={props.totalFlowLabel} value={props.totalFlowValue} unit={props.totalFlowUnit} />
+      <ThinDivider />
+      <Row theme={metricThemes.voice} title={props.voiceLabel} value={props.voiceValue} unit={props.voiceUnit} />
+    </SmallCanvas>
   )
 }
 
-// ==================== 8. TextList（极简清单） ====================
+// ==================== 6. IconCells（图标三行） ====================
+
+function IconCellsSmall(props: SmallCardProps) {
+  const Row = (p: { theme: MetricTheme; title: string; value: string; unit: string; logo?: boolean }) => (
+    <HStack alignment="center" spacing={9} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+      {p.logo ? (
+        <TelecomLogo size={20} />
+      ) : (
+        <Image systemName={p.theme.icon} font={15} foregroundStyle={p.theme.tint} frame={{ width: 20 }} widgetAccentable />
+      )}
+      <VStack alignment="leading" spacing={1}>
+        <HStack alignment="lastTextBaseline" spacing={2}>
+          <Text font={15.5} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.6}>
+            {p.value}
+          </Text>
+          <Text font={9.5} foregroundStyle={SUB} lineLimit={1} fixedSize>
+            {p.unit}
+          </Text>
+        </HStack>
+        <Text font={9.5} foregroundStyle={SUB} lineLimit={1}>
+          {p.title}
+        </Text>
+      </VStack>
+      <Spacer />
+    </HStack>
+  )
+
+  return (
+    <SmallCanvas spacing={5}>
+      <Row theme={props.isArrear ? metricThemes.danger : metricThemes.fee} title={props.feeTitle} value={props.feeBalance} unit={props.feeUnit} logo />
+      <ThinDivider />
+      <Row theme={metricThemes.flow} title={props.totalFlowLabel} value={props.totalFlowValue} unit={props.totalFlowUnit} />
+      <ThinDivider />
+      <Row theme={metricThemes.voice} title={props.voiceLabel} value={props.voiceValue} unit={props.voiceUnit} />
+    </SmallCanvas>
+  )
+}
+
+// ==================== 7. DualList / 8. TextList ====================
+
+function DualListSmall(props: SmallCardProps) {
+  return <CompactListSmall {...props} smallMiniBarUseTotalFlow={false} />
+}
 
 function TextListSmall(props: SmallCardProps) {
   const showOther = !!(props.otherFlowLabel && props.otherFlowValue != null)
-  const feeAccent = props.isArrear ? RED : BLUE
-
   const Line = (p: { theme: MetricTheme; title: string; value: string }) => (
     <HStack alignment="center" spacing={5} frame={{ maxWidth: "infinity" }}>
-      <Image systemName={p.theme.icon} font={10} foregroundStyle={p.theme.tint} frame={{ width: 13 }} widgetAccentable />
-      <Text font={11} foregroundStyle={SUB} lineLimit={1} minimumScaleFactor={0.75}>
+      <Text font={11} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.75}>
         {p.title}
       </Text>
       <Spacer minLength={2} />
-      <Text font={12} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minimumScaleFactor={0.65}>
+      <Text
+        font={12}
+        fontWeight="bold"
+        monospacedDigit
+        foregroundStyle={p.theme.tint}
+        lineLimit={1}
+        minScaleFactor={0.65}
+        fixedSize={{ horizontal: true, vertical: false }}
+      >
         {p.value}
       </Text>
     </HStack>
   )
 
   return (
-    <SmallShell spacing={6} padding={12}>
-      <SmallHeader time={props.updateTime} />
-      <HStack alignment="lastTextBaseline" spacing={2}>
-        <Text font={13} fontWeight="bold" foregroundStyle={feeAccent}>
-          ¥
-        </Text>
-        <Text font={24} fontWeight="bold" monospacedDigit foregroundStyle={props.isArrear ? RED : FG} lineLimit={1} minimumScaleFactor={0.65}>
-          {props.feeBalance}
-        </Text>
-      </HStack>
+    <SmallCanvas spacing={7}>
+      <SmallTopBar time={props.updateTime} />
+      <SmallFeeRow title={props.feeTitle} balance={props.feeBalance} isArrear={props.isArrear} />
       <ThinDivider />
-      <VStack alignment="leading" spacing={showOther ? 5.5 : 8} frame={{ maxWidth: "infinity" }}>
+      <VStack alignment="leading" spacing={showOther ? 7 : 10} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+        <Spacer minLength={0} />
         <Line theme={metricThemes.flow} title={props.flowLabel} value={`${props.flowValue}${props.flowUnit}`} />
         {showOther ? (
           <Line theme={metricThemes.flowDir} title={props.otherFlowLabel || "定向流量"} value={`${props.otherFlowValue}${props.otherFlowUnit}`} />
         ) : null}
         <Line theme={metricThemes.voice} title={props.voiceLabel} value={`${props.voiceValue}${props.voiceUnit}`} />
+        <Spacer minLength={0} />
       </VStack>
-      <Spacer minLength={0} />
-    </SmallShell>
+    </SmallCanvas>
   )
 }
 
 // ==================== 9. summary（话费摘要） ====================
 
 function SummarySmall(props: SmallCardProps) {
-  const feeAccent = props.isArrear ? RED : BLUE
+  const accent = props.isArrear ? RED : BLUE
   return (
-    <SmallShell spacing={6} padding={12}>
-      <SmallHeader time={props.updateTime} />
-      <SoftCard cornerRadius={12} bg={props.isArrear ? SOFT_BG.red : SOFT_BG.blue} padding={10} spacing={4} alignment="center" fillHeight>
+    <SmallCanvas spacing={6}>
+      <SmallTopBar time={props.updateTime} />
+      <VStack alignment="center" spacing={5} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <Spacer minLength={0} />
-        <TelecomLogo size={32} />
+        <TelecomLogo size={34} />
         <Text font={10.5} fontWeight="medium" foregroundStyle={SUB} lineLimit={1}>
           {props.feeTitle}
         </Text>
         <HStack alignment="lastTextBaseline" spacing={2}>
-          <Text font={14} fontWeight="bold" foregroundStyle={feeAccent}>
+          <Text font={15} fontWeight="bold" foregroundStyle={accent} fixedSize>
             ¥
           </Text>
-          <Text font={26} fontWeight="bold" monospacedDigit foregroundStyle={props.isArrear ? RED : FG} lineLimit={1} minimumScaleFactor={0.65}>
+          <Text
+            font={28}
+            fontWeight="bold"
+            monospacedDigit
+            foregroundStyle={props.isArrear ? RED : FG}
+            lineLimit={1}
+            minScaleFactor={0.55}
+            widgetAccentable
+          >
             {props.feeBalance}
           </Text>
         </HStack>
         <Spacer minLength={0} />
-      </SoftCard>
-    </SmallShell>
+      </VStack>
+    </SmallCanvas>
   )
 }
-
-// ==================== 统一导出 ====================
 
 export function SmallLayout(props: SmallCardProps & { style: SmallCardStyle }) {
   const { style, ...rest } = props
