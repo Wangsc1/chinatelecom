@@ -29,6 +29,7 @@ import {
 import {
   APP_VERSION,
   REFRESH_OPTIONS,
+  computeEffectiveTtlMinutes,
   loadChinaTelecomSettings,
   loadTelecomAccounts,
   normalizeCacheConfig,
@@ -367,6 +368,10 @@ const CACHE_MODE_OPTIONS: Array<{ label: string; value: CacheMode }> = [
 ]
 
 const TTL_FIXED_OPTIONS = [
+  { label: "15 分钟", value: 15 },
+  { label: "30 分钟", value: 30 },
+  { label: "1 小时", value: 60 },
+  { label: "2 小时", value: 120 },
   { label: "4 小时", value: 240 },
   { label: "6 小时", value: 360 },
   { label: "12 小时", value: 720 },
@@ -374,6 +379,8 @@ const TTL_FIXED_OPTIONS = [
 ]
 
 const STALE_OPTIONS = [
+  { label: "1 小时", value: 60 },
+  { label: "2 小时", value: 120 },
   { label: "4 小时", value: 240 },
   { label: "6 小时", value: 360 },
   { label: "12 小时", value: 720 },
@@ -388,10 +395,7 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
   const [fullscreen, setFullscreen] = useState<boolean>(() => readFullscreenPref(true))
 
   const latestRefresh = loadChinaTelecomSettings().refreshInterval
-  const ttlActualMinutes = Math.max(
-    240,
-    cache.ttlPolicy === "fixed" ? cache.ttlMinutesFixed : latestRefresh,
-  )
+  const ttlActualMinutes = computeEffectiveTtlMinutes(cache, latestRefresh)
 
   function patchCache(patch: Partial<CacheConfig>) {
     const latest = loadChinaTelecomSettings()
@@ -688,14 +692,42 @@ function SettingsView() {
   }
 
   async function handleReloadWidgets() {
-    reloadWidgetsSafely()
+    if (busy) return
+    const currentAccounts = loadTelecomAccounts()
+    if (!currentAccounts.length) {
+      reloadWidgetsSafely()
+      try {
+        await Dialog?.alert?.({
+          title: "尚未添加账号",
+          message: "请先点击「添加电信账号」配置手机号与服务密码。",
+          buttonLabel: "知道了",
+        })
+      } catch {}
+      return
+    }
+    setBusy(true)
     try {
+      const summary = await refreshAllAccounts()
+      reloadWidgetsSafely()
       await Dialog?.alert?.({
-        title: "已请求刷新",
-        message: "已将当前账号数据与外观设置同步至桌面小组件。",
+        title: summary.errors.length === 0 ? "刷新完成" : summary.okCount > 0 ? "部分账号刷新完成" : "刷新失败",
+        message:
+          summary.errors.length === 0
+            ? `已同步全部 ${summary.total} 个账号的最新余量至桌面小组件。`
+            : `成功 ${summary.okCount}/${summary.total}：\n${summary.errors.join("\n")}`,
         buttonLabel: "好",
       })
-    } catch {}
+    } catch (e) {
+      try {
+        await Dialog?.alert?.({
+          title: "刷新异常",
+          message: errToString(e),
+          buttonLabel: "知道了",
+        })
+      } catch {}
+    } finally {
+      setBusy(false)
+    }
   }
 
   const cacheSummary = !settings.cache.enabled
@@ -704,9 +736,7 @@ function SettingsView() {
       ? "仅网络"
       : settings.cache.mode === "cache_only"
         ? "仅缓存"
-        : `自动 · ${formatDuration(
-            Math.max(240, settings.cache.ttlPolicy === "fixed" ? settings.cache.ttlMinutesFixed : settings.refreshInterval),
-          )}`
+        : `自动 · ${formatDuration(computeEffectiveTtlMinutes(settings.cache, settings.refreshInterval))}`
 
   return (
     <NavigationStack>
@@ -834,12 +864,13 @@ function SettingsView() {
           <Button
             buttonStyle="plain"
             contentShape={{ kind: "interaction", shape: "rect" }}
+            disabled={busy}
             action={() => void handleReloadWidgets()}
           >
             <SettingIconRow
               icon="arrow.clockwise.circle.fill"
-              title="立即刷新桌面小组件"
-              subtitle="将当前话费、流量与语音同步到桌面"
+              title={busy ? "正在刷新全部账号…" : "立即刷新桌面小组件"}
+              subtitle="并发拉取所有账号最新余量并同步到桌面"
               fgColor={GREEN}
               bgColor={ICON_BG.green}
             />

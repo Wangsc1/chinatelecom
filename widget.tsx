@@ -18,10 +18,10 @@ async function render() {
   const settings = loadChinaTelecomSettings()
   const ui = pickUiSettings(settings)
   const refreshMinutes = resolveRefreshInterval(settings.refreshInterval, 180)
-  const reloadPolicy = {
+  const nextReloadPolicy = () => ({
     policy: "after" as const,
     date: new Date(Date.now() + refreshMinutes * 60 * 1000),
-  }
+  })
 
   try {
     const accounts = loadTelecomAccounts()
@@ -40,7 +40,7 @@ async function render() {
           }
           isError={!isEmpty}
         />,
-        { reloadPolicy },
+        { reloadPolicy: nextReloadPolicy() },
       )
       return
     }
@@ -65,7 +65,7 @@ async function render() {
     }
 
     if (result.data) {
-      Widget.present(<WidgetRoot data={result.data} ui={ui} />, { reloadPolicy })
+      Widget.present(<WidgetRoot data={result.data} ui={ui} />, { reloadPolicy: nextReloadPolicy() })
       return
     }
 
@@ -75,12 +75,12 @@ async function render() {
         message={result.error || "请打开脚本检查中国电信账号配置后刷新"}
         isError={!result.unconfigured}
       />,
-      { reloadPolicy },
+      { reloadPolicy: nextReloadPolicy() },
     )
   } catch (e) {
     Widget.present(
       <WidgetStatusCard title="渲染异常" message={errToString(e)} isError />,
-      { reloadPolicy },
+      { reloadPolicy: nextReloadPolicy() },
     )
   }
 }

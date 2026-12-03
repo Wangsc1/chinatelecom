@@ -8,6 +8,7 @@ import {
   LEGACY_AUTH_KEY,
   LEGACY_DATA_CACHE_KEY,
   authKeyForAccount,
+  computeEffectiveTtlMinutes,
   dataCacheKeyForAccount,
   defaultChinaTelecomSettings,
   loadChinaTelecomSettings,
@@ -86,7 +87,7 @@ type AccountCacheEnvelope = {
   data?: CarrierData
 }
 
-const MIN_CACHE_MS = 4 * 60 * 60 * 1000
+const EARLY_WAKE_MARGIN_MS = 90 * 1000
 const REQUEST_TIMEOUT_MS = 5000
 
 const TELECOM_RSA_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
@@ -153,10 +154,10 @@ function isWithin(ms: number, now: number, ts: number): boolean {
 }
 
 function computeTtlMs(cache: CacheConfig, refreshIntervalMinutes: number): number {
-  const refreshMs = Math.max(0, refreshIntervalMinutes || 0) * 60 * 1000
-  const fixedMs = Math.max(0, Number(cache.ttlMinutesFixed) || 0) * 60 * 1000
-  const base = cache.ttlPolicy === "fixed" ? fixedMs : refreshMs
-  return Math.max(MIN_CACHE_MS, base)
+  const ttlMinutes = computeEffectiveTtlMinutes(cache, refreshIntervalMinutes)
+  const rawMs = ttlMinutes * 60 * 1000
+  // 留出 90 秒早唤醒余量，避免 iOS 在定时点附近提前唤醒小组件时误命中旧缓存导致整轮跳过刷新
+  return rawMs > EARLY_WAKE_MARGIN_MS * 2 ? rawMs - EARLY_WAKE_MARGIN_MS : Math.max(60 * 1000, rawMs)
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, tag: string): Promise<T> {
@@ -185,27 +186,41 @@ function cacheFileNames(accountId: string) {
   }
 }
 
-function readAccountCache(account: TelecomAccount): { updatedAt: number; data: CarrierData } | null {
-  const metaKey = dataCacheKeyForAccount(account.id)
-  const env = safeGetObject<AccountCacheEnvelope | null>(metaKey, null)
-  if (!env || typeof env.updatedAt !== "number" || !Number.isFinite(env.updatedAt)) return null
-  if (env.mobile && env.mobile !== account.mobile) return null
-
-  const { file, bak } = cacheFileNames(account.id)
-  const fromFile = readSharedJsonFile<CarrierData>(file, bak)
-  const payload = fromFile ?? env.data ?? null
+function parseCacheEnvelope(raw: any, account: TelecomAccount): { updatedAt: number; data: CarrierData } | null {
+  if (!raw || typeof raw !== "object") return null
+  // 兼容两种结构：带 updatedAt/mobile/data 的信封，或旧版直接落盘的 CarrierData
+  const isEnvelope = "data" in raw && raw.data && typeof raw.data === "object"
+  const payload: CarrierData | null = isEnvelope ? raw.data : raw.fee ? (raw as CarrierData) : null
   if (!payload || !payload.fee) return null
 
+  const mobile = isEnvelope ? String(raw.mobile ?? "") : ""
+  if (mobile && mobile !== account.mobile) return null
+
+  const updatedAt = Number(isEnvelope ? raw.updatedAt : payload.updatedAt)
+  if (!Number.isFinite(updatedAt) || updatedAt <= 0) return null
+
   return {
-    updatedAt: env.updatedAt,
+    updatedAt,
     data: {
       ...payload,
       accountId: account.id,
-      updateTime: nowHHMM(env.updatedAt),
-      updatedAt: env.updatedAt,
+      updateTime: nowHHMM(updatedAt),
+      updatedAt,
       mobileMasked: maskMobile(account.mobile),
     },
   }
+}
+
+function readAccountCache(account: TelecomAccount): { updatedAt: number; data: CarrierData } | null {
+  const { file, bak } = cacheFileNames(account.id)
+  const fromFile = parseCacheEnvelope(readSharedJsonFile<any>(file, bak), account)
+  const fromStorage = parseCacheEnvelope(safeGetObject<any>(dataCacheKeyForAccount(account.id), null), account)
+
+  // FileManager 写入同步立即可见，Storage 为后台异步落盘；始终择新返回，避免读到未刷新的旧时间戳
+  if (fromFile && fromStorage) {
+    return fromFile.updatedAt >= fromStorage.updatedAt ? fromFile : fromStorage
+  }
+  return fromFile ?? fromStorage ?? null
 }
 
 function writeAccountCache(account: TelecomAccount, data: CarrierData): number {
@@ -218,13 +233,12 @@ function writeAccountCache(account: TelecomAccount, data: CarrierData): number {
     updatedAt: now,
     mobileMasked: maskMobile(account.mobile),
   }
-  writeSharedJsonFileAtomic(file, stamped, bak)
-  // 同时写入脚本私有 Storage，确保 App、Widget 与 AppIntent 扩展跨沙盒 100% 可读
   const env: AccountCacheEnvelope = {
     updatedAt: now,
     mobile: account.mobile,
     data: stamped,
   }
+  writeSharedJsonFileAtomic(file, env, bak)
   safeSetObject(dataCacheKeyForAccount(account.id), env)
   return now
 }
@@ -711,15 +725,31 @@ export async function refreshAllAccounts(): Promise<{
   let staleCount = 0
   const errors: string[] = []
 
-  for (const acc of accounts) {
-    const res = await loadAccountCarrierData(acc, { forceRefresh: true })
-    if (res.data && !res.stale) {
+  // 并发刷新所有账号，避免串行等待导致后续账号被 iOS 扩展超时中断
+  const settled = await Promise.all(
+    accounts.map(async (acc) => {
+      try {
+        const res = await loadAccountCarrierData(acc, { forceRefresh: true })
+        return { acc, res, err: null as string | null }
+      } catch (e) {
+        return { acc, res: null as LoadCarrierResult | null, err: errToString(e) }
+      }
+    }),
+  )
+
+  for (const item of settled) {
+    if (item.err) {
+      errors.push(`${maskMobile(item.acc.mobile)}：${item.err}`)
+      continue
+    }
+    const res = item.res
+    if (res?.data && !res.stale) {
       okCount++
-    } else if (res.data && res.stale) {
+    } else if (res?.data && res.stale) {
       staleCount++
-      if (res.error) errors.push(`${maskMobile(acc.mobile)}：${res.error}`)
+      if (res.error) errors.push(`${maskMobile(item.acc.mobile)}：${res.error}`)
     } else {
-      errors.push(`${maskMobile(acc.mobile)}：${res.error || "刷新失败"}`)
+      errors.push(`${maskMobile(item.acc.mobile)}：${res?.error || "刷新失败"}`)
     }
   }
 

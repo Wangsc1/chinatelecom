@@ -12,7 +12,7 @@ import {
   safeSetObject,
 } from "./storage"
 
-export const APP_VERSION = "1.6.6"
+export const APP_VERSION = "1.7.0"
 
 export const SETTINGS_KEY = "china_telecom"
 export const ACCOUNTS_KEY = `${SETTINGS_KEY}:accounts`
@@ -96,7 +96,7 @@ export const defaultChinaTelecomSettings: ChinaTelecomSettings = {
     enabled: true,
     mode: "auto",
     ttlPolicy: "auto",
-    ttlMinutesFixed: 360,
+    ttlMinutesFixed: 60,
     allowStaleOnError: true,
     maxStaleMinutes: 1440,
   },
@@ -126,6 +126,12 @@ export function pickUiSettings(src?: Partial<UiSettings>): UiSettings {
   }
 }
 
+export function computeEffectiveTtlMinutes(cache: CacheConfig, refreshIntervalMinutes: number): number {
+  const refreshMin = resolveRefreshInterval(refreshIntervalMinutes, defaultChinaTelecomSettings.refreshInterval)
+  const fixedMin = Math.max(5, Number(cache?.ttlMinutesFixed) || defaultChinaTelecomSettings.cache.ttlMinutesFixed)
+  return cache?.ttlPolicy === "fixed" ? fixedMin : refreshMin
+}
+
 export function normalizeCacheConfig(cfg: any, refreshIntervalMinutes: number): CacheConfig {
   const d = defaultChinaTelecomSettings.cache
   const enabled = typeof cfg?.enabled === "boolean" ? cfg.enabled : d.enabled
@@ -133,11 +139,11 @@ export function normalizeCacheConfig(cfg: any, refreshIntervalMinutes: number): 
   const mode: CacheMode =
     modeRaw === "auto" || modeRaw === "network_only" || modeRaw === "cache_only" ? modeRaw : d.mode
   const ttlPolicy: "auto" | "fixed" = cfg?.ttlPolicy === "fixed" ? "fixed" : "auto"
-  const ttlFixed = Math.max(240, Number(cfg?.ttlMinutesFixed ?? d.ttlMinutesFixed) || d.ttlMinutesFixed)
-  const ttlMinutes = Math.max(240, ttlPolicy === "fixed" ? ttlFixed : Number(refreshIntervalMinutes) || 0)
+  const ttlFixed = Math.max(5, Number(cfg?.ttlMinutesFixed ?? d.ttlMinutesFixed) || d.ttlMinutesFixed)
+  const ttlMinutes = Math.max(5, ttlPolicy === "fixed" ? ttlFixed : resolveRefreshInterval(refreshIntervalMinutes, d.ttlMinutesFixed))
   const allowStaleOnError =
     typeof cfg?.allowStaleOnError === "boolean" ? cfg.allowStaleOnError : d.allowStaleOnError
-  const maxStaleRaw = Math.max(1, Number(cfg?.maxStaleMinutes ?? d.maxStaleMinutes) || d.maxStaleMinutes)
+  const maxStaleRaw = Math.max(5, Number(cfg?.maxStaleMinutes ?? d.maxStaleMinutes) || d.maxStaleMinutes)
   const maxStaleMinutes = allowStaleOnError ? Math.max(ttlMinutes, maxStaleRaw) : maxStaleRaw
 
   return {

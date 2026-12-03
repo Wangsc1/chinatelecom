@@ -6,8 +6,17 @@ import { TERTIARY } from "../theme"
 
 export function HeaderRefreshButton(props: { time: string; accountId?: string; compact?: boolean }) {
   return (
-    <Button intent={RefreshTelecomIntent(props.accountId ?? "")} buttonStyle="plain">
-      <HStack alignment="center" spacing={3} fixedSize>
+    <Button
+      intent={RefreshTelecomIntent({ accountId: props.accountId ?? "" })}
+      buttonStyle="plain"
+      contentShape="rect"
+    >
+      <HStack
+        alignment="center"
+        spacing={3}
+        padding={{ top: 3, bottom: 3, leading: 6, trailing: 2 }}
+        fixedSize
+      >
         <Image systemName="arrow.triangle.2.circlepath" font={props.compact ? 8.5 : 9.5} foregroundStyle={TERTIARY} />
         <Text font={props.compact ? 9.5 : 10} monospacedDigit foregroundStyle={TERTIARY} lineLimit={1}>
           {props.time}
