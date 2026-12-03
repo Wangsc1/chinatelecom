@@ -19,7 +19,10 @@ https://scripting.fun/import_scripts?urls=["https%3A%2F%2Fgithub.com%2FWangsc1%2
 ## 使用说明
 
 1. 导入脚本并运行，点击「添加电信账号」输入中国电信手机号与服务密码（备注名称、设备 ID 选填）。
-2. 点击「保存并测试连接」验证并获取余量。
-3. 回到桌面添加「中国电信」小组件；如有多个号码，长按小组件点「编辑小组件」，在「参数」中填写对应序号（如 `1`、`2`）即可。
+2. 如需填写设备 ID，可通过以下网址获取：
+   - https://commissions-yields-exception-personally.trycloudflare.com
+   - https://telecom.nufe.ccwu.cc
+3. 点击「保存并测试连接」验证并获取余量。
+4. 回到桌面添加「中国电信」小组件；如有多个号码，长按小组件点「编辑小组件」，在「参数」中填写对应序号（如 `1`、`2`）即可。
 
 > 所有账号凭据仅保存在你本机的系统 Keychain 与 Scripting 沙盒中，仅用于直接请求中国电信官方查询接口。

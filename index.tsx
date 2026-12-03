@@ -162,11 +162,6 @@ function LabeledInputRow(props: {
           onChanged={props.onChanged}
         />
       )}
-      {props.value.length > 0 ? (
-        <Button buttonStyle="plain" action={() => props.onChanged("")}>
-          <Image systemName="xmark.circle.fill" font={16} foregroundStyle="tertiaryLabel" />
-        </Button>
-      ) : null}
       {props.onToggleSecure ? (
         <Button buttonStyle="plain" action={props.onToggleSecure}>
           <Image
@@ -174,6 +169,11 @@ function LabeledInputRow(props: {
             font={15}
             foregroundStyle="secondaryLabel"
           />
+        </Button>
+      ) : null}
+      {props.value.length > 0 ? (
+        <Button buttonStyle="plain" action={() => props.onChanged("")}>
+          <Image systemName="xmark.circle.fill" font={16} foregroundStyle="tertiaryLabel" />
         </Button>
       ) : null}
     </HStack>
