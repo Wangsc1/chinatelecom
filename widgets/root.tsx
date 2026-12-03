@@ -138,8 +138,8 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
     return (
       <VStack alignment="leading" spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" as any }}>
         <HStack alignment="center" spacing={4} frame={{ maxWidth: "infinity" }}>
-          <Text font={12} fontWeight="semibold" lineLimit={1}>
-            中国电信
+          <Text font={12} fontWeight="semibold" monospacedDigit lineLimit={1}>
+            {data.mobileMasked || "余额"}
           </Text>
           <Spacer />
           <Text font={12} fontWeight="bold" monospacedDigit lineLimit={1} minScaleFactor={0.7} widgetAccentable>

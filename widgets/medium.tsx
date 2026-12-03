@@ -51,12 +51,9 @@ const EMPTY_LABEL = <Text font={1}> </Text>
 function TopBrandBar(props: { mobileMasked?: string; time: string; sourceTag?: string }) {
   return (
     <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity" }}>
-      <TelecomLogo size={16} />
-      <Text font={13.5} fontWeight="bold" foregroundStyle={FG} lineLimit={1} fixedSize>
-        中国电信
-      </Text>
+      <TelecomLogo size={17} />
       {props.mobileMasked ? (
-        <Text font={11} monospacedDigit foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.8}>
+        <Text font={13} fontWeight="semibold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.8}>
           {props.mobileMasked}
         </Text>
       ) : null}
@@ -244,11 +241,7 @@ function MediumModern(props: MediumAndLargeProps) {
             <Text font={10} fontWeight="semibold" foregroundStyle={RED} lineLimit={1}>
               账户已欠费
             </Text>
-          ) : (
-            <Text font={10} foregroundStyle={SUB} lineLimit={1}>
-              {props.showRemainRatio ? "当前可用余额" : "话费余额"}
-            </Text>
-          )}
+          ) : null}
           <Spacer minLength={0} />
         </VStack>
 

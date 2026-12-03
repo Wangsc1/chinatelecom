@@ -66,10 +66,7 @@ function SmallCanvas(props: { children: any; spacing?: number }) {
 function SmallTopBar(props: { time: string }) {
   return (
     <HStack alignment="center" spacing={5} frame={{ maxWidth: "infinity" }}>
-      <TelecomLogo size={15} />
-      <Text font={12.5} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
-        中国电信
-      </Text>
+      <TelecomLogo size={16} />
       <Spacer minLength={2} />
       <HeaderRefreshButton time={props.time} compact />
     </HStack>
