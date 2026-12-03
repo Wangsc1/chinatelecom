@@ -1,15 +1,6 @@
 // theme.tsx — 中国电信一体通透画布视觉系统（无内层套框，极细分隔线 + 官方矢量标志）
 
-import {
-  Button,
-  HStack,
-  Image,
-  ProgressView,
-  Rectangle,
-  SVG,
-  Text,
-} from "scripting"
-import { RefreshTelecomIntent } from "./app_intents"
+import { ProgressView, Rectangle, SVG } from "scripting"
 import { clamp01 } from "./telecomApi"
 
 export type DC = { light: string; dark: string }
@@ -100,17 +91,4 @@ export function VerticalDivider(props: { height?: number }) {
 export function LinearBar(props: { ratio: number; tint: DC }) {
   const r = clamp01(props.ratio)
   return <ProgressView value={r} total={1} progressViewStyle="linear" tint={props.tint} />
-}
-
-export function HeaderRefreshButton(props: { time: string; accountId?: string; compact?: boolean }) {
-  return (
-    <Button intent={RefreshTelecomIntent(props.accountId ?? "")} buttonStyle="plain">
-      <HStack alignment="center" spacing={3} fixedSize>
-        <Image systemName="arrow.triangle.2.circlepath" font={props.compact ? 8.5 : 9.5} foregroundStyle={TERTIARY} />
-        <Text font={props.compact ? 9.5 : 10} monospacedDigit foregroundStyle={TERTIARY} lineLimit={1}>
-          {props.time}
-        </Text>
-      </HStack>
-    </Button>
-  )
 }

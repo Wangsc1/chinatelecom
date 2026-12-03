@@ -5,7 +5,6 @@ import { clamp01, formatPercent } from "../telecomApi"
 import {
   BLUE,
   FG,
-  HeaderRefreshButton,
   LinearBar,
   RED,
   SUB,
@@ -16,6 +15,7 @@ import {
   metricThemes,
   type MetricTheme,
 } from "../theme"
+import { HeaderRefreshButton } from "./refreshButton"
 
 export type MediumAndLargeProps = {
   accountId?: string

@@ -4,7 +4,6 @@ import { HStack, Image, Spacer, Text, VStack } from "scripting"
 import {
   BLUE,
   FG,
-  HeaderRefreshButton,
   LinearBar,
   RED,
   SUB,
@@ -14,6 +13,7 @@ import {
   metricThemes,
   type MetricTheme,
 } from "../theme"
+import { HeaderRefreshButton } from "./refreshButton"
 
 export type SmallCardProps = {
   accountId?: string

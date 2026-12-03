@@ -134,6 +134,42 @@ function SettingIconRow(props: {
   )
 }
 
+function LabeledInputRow(props: {
+  label: string
+  value: string
+  prompt: string
+  secure?: boolean
+  onChanged: (v: string) => void
+}) {
+  return (
+    <HStack alignment="center" spacing={12} frame={{ maxWidth: "infinity" }}>
+      <Text frame={{ width: 72, alignment: "leading" as any }} foregroundStyle={FG} lineLimit={1}>
+        {props.label}
+      </Text>
+      {props.secure ? (
+        <SecureField
+          label={<Text>{props.label}</Text>}
+          value={props.value}
+          prompt={props.prompt}
+          onChanged={props.onChanged}
+        />
+      ) : (
+        <TextField
+          label={<Text>{props.label}</Text>}
+          value={props.value}
+          prompt={props.prompt}
+          onChanged={props.onChanged}
+        />
+      )}
+      {props.value.length > 0 ? (
+        <Button buttonStyle="plain" action={() => props.onChanged("")}>
+          <Image systemName="xmark.circle.fill" font={16} foregroundStyle="tertiaryLabel" />
+        </Button>
+      ) : null}
+    </HStack>
+  )
+}
+
 // ==================== 二级页面：添加 / 编辑电信账号 ====================
 
 function AccountEditPage(props: {
@@ -236,15 +272,11 @@ function AccountEditPage(props: {
           </Text>
         }
       >
-        <TextField title="手机号" value={mobile} prompt="请输入中国电信手机号" onChanged={setMobile} />
-        {showPwd ? (
-          <TextField title="服务密码" value={password} prompt="请输入服务密码" onChanged={setPassword} />
-        ) : (
-          <SecureField title="服务密码" value={password} prompt="请输入服务密码" onChanged={setPassword} />
-        )}
+        <LabeledInputRow label="手机号" value={mobile} prompt="请输入中国电信手机号" onChanged={setMobile} />
+        <LabeledInputRow label="服务密码" value={password} prompt="请输入服务密码" secure={!showPwd} onChanged={setPassword} />
         <Toggle title="显示明文密码" value={showPwd} onChanged={setShowPwd} />
-        <TextField title="备注名称" value={name} prompt="选填，如：主号 / 副卡" onChanged={setName} />
-        <TextField title="设备 ID" value={deviceID} prompt="选填，留空自动生成" onChanged={setDeviceID} />
+        <LabeledInputRow label="备注名称" value={name} prompt="选填，如：主号 / 副卡" onChanged={setName} />
+        <LabeledInputRow label="设备 ID" value={deviceID} prompt="选填，留空自动生成" onChanged={setDeviceID} />
       </Section>
 
       <Section>
