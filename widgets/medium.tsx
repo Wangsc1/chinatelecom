@@ -18,6 +18,7 @@ import {
 } from "../theme"
 
 export type MediumAndLargeProps = {
+  accountId?: string
   showRemainRatio: boolean
   mobileMasked?: string
 
@@ -26,7 +27,6 @@ export type MediumAndLargeProps = {
   feeUnit: string
   isArrear?: boolean
   updateTime: string
-  sourceTag?: string
 
   flowTitle: string
   flowValueText: string
@@ -46,7 +46,7 @@ export type MediumAndLargeProps = {
 
 const EMPTY_LABEL = <Text font={1}> </Text>
 
-function TopBrandBar(props: { mobileMasked?: string; time: string; sourceTag?: string }) {
+function TopBrandBar(props: { mobileMasked?: string; time: string; accountId?: string }) {
   return (
     <HStack alignment="center" spacing={6} frame={{ maxWidth: "infinity" }}>
       <TelecomLogo size={17} />
@@ -56,7 +56,7 @@ function TopBrandBar(props: { mobileMasked?: string; time: string; sourceTag?: s
         </Text>
       ) : null}
       <Spacer minLength={4} />
-      <HeaderRefreshButton time={props.time} sourceTag={props.sourceTag} />
+      <HeaderRefreshButton time={props.time} accountId={props.accountId} />
     </HStack>
   )
 }
@@ -165,7 +165,7 @@ export function MediumLayout(props: MediumAndLargeProps) {
       frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" as any }}
       widgetBackground={WIDGET_BG}
     >
-      <TopBrandBar mobileMasked={props.mobileMasked} time={props.updateTime} sourceTag={props.sourceTag} />
+      <TopBrandBar mobileMasked={props.mobileMasked} time={props.updateTime} accountId={props.accountId} />
       <ThinDivider />
 
       <HStack alignment="center" spacing={14} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
@@ -283,7 +283,7 @@ export function LargeLayout(props: MediumAndLargeProps) {
       frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" as any }}
       widgetBackground={WIDGET_BG}
     >
-      <TopBrandBar mobileMasked={props.mobileMasked} time={props.updateTime} sourceTag={props.sourceTag} />
+      <TopBrandBar mobileMasked={props.mobileMasked} time={props.updateTime} accountId={props.accountId} />
       <ThinDivider />
 
       <HStack alignment="lastTextBaseline" spacing={4} frame={{ maxWidth: "infinity" }}>

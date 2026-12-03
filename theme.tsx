@@ -102,17 +102,13 @@ export function LinearBar(props: { ratio: number; tint: DC }) {
   return <ProgressView value={r} total={1} progressViewStyle="linear" tint={props.tint} />
 }
 
-export function HeaderRefreshButton(props: { time: string; sourceTag?: string; compact?: boolean }) {
-  const label =
-    !props.compact && props.sourceTag && props.sourceTag !== "实时"
-      ? `${props.time} · ${props.sourceTag}`
-      : props.time
+export function HeaderRefreshButton(props: { time: string; accountId?: string; compact?: boolean }) {
   return (
-    <Button intent={RefreshTelecomIntent(undefined)} buttonStyle="plain">
+    <Button intent={RefreshTelecomIntent(props.accountId ?? "")} buttonStyle="plain">
       <HStack alignment="center" spacing={3} fixedSize>
         <Image systemName="arrow.triangle.2.circlepath" font={props.compact ? 8.5 : 9.5} foregroundStyle={TERTIARY} />
         <Text font={props.compact ? 9.5 : 10} monospacedDigit foregroundStyle={TERTIARY} lineLimit={1}>
-          {label}
+          {props.time}
         </Text>
       </HStack>
     </Button>

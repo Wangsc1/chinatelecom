@@ -1,4 +1,4 @@
-// index.tsx — 中国电信设置页
+// index.tsx — 中国电信多账号管理与设置页
 
 import {
   Button,
@@ -21,6 +21,8 @@ import {
   VStack,
   Widget,
   ZStack,
+  useEffect,
+  useRef,
   useState,
 } from "scripting"
 
@@ -28,18 +30,28 @@ import {
   APP_VERSION,
   REFRESH_OPTIONS,
   loadChinaTelecomSettings,
+  loadTelecomAccounts,
   normalizeCacheConfig,
   readFullscreenPref,
+  removeTelecomAccount,
   saveChinaTelecomSettings,
   saveFullscreenPref,
+  upsertTelecomAccount,
   type CacheConfig,
   type CacheMode,
   type ChinaTelecomSettings,
+  type TelecomAccount,
 } from "./settings"
 
 import { errToString, formatDuration } from "./storage"
-import { clearTelecomCache, loadCarrierData, maskMobile } from "./telecomApi"
-import { BLUE, FG, GREEN, INDIGO, ORANGE, PILL_BG, RED, SUB, type DC } from "./theme"
+import {
+  clearAccountCache,
+  clearAllTelecomCache,
+  loadAccountCarrierData,
+  maskMobile,
+  refreshAllAccounts,
+} from "./telecomApi"
+import { BLUE, FG, GREEN, INDIGO, ORANGE, PILL_BG, RED, SUB, TelecomLogo, type DC } from "./theme"
 
 declare const Dialog: any
 
@@ -122,58 +134,105 @@ function SettingIconRow(props: {
   )
 }
 
-// ==================== 二级页面：电信账号配置 ====================
+// ==================== 二级页面：添加 / 编辑电信账号 ====================
 
-function AccountSettingsPage(props: {
-  settings: ChinaTelecomSettings
-  onSaved: (next: ChinaTelecomSettings) => void
+function AccountEditPage(props: {
+  account?: TelecomAccount
+  onChanged: () => void
 }) {
   const dismiss = Navigation.useDismiss()
-  const [mobile, setMobile] = useState<string>(props.settings.mobile)
-  const [password, setPassword] = useState<string>(props.settings.password)
-  const [deviceID, setDeviceID] = useState<string>(props.settings.deviceID)
+  const isEdit = !!props.account
+  const aliveRef = useRef(true)
+
+  const [mobile, setMobile] = useState<string>(props.account?.mobile ?? "")
+  const [password, setPassword] = useState<string>(props.account?.password ?? "")
+  const [name, setName] = useState<string>(props.account?.name ?? "")
+  const [deviceID, setDeviceID] = useState<string>(props.account?.deviceID ?? "")
   const [showPwd, setShowPwd] = useState<boolean>(false)
   const [saving, setSaving] = useState<boolean>(false)
   const [err, setErr] = useState<string>("")
+
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
 
   async function handleSave() {
     if (saving) return
     const m = mobile.trim()
     const p = password.trim()
+    const n = name.trim()
     const d = deviceID.trim()
+
     if (!m || !p) {
       setErr("手机号和服务密码不能为空")
       return
     }
+
+    const dup = loadTelecomAccounts().find((a) => a.mobile === m && a.id !== props.account?.id)
+    if (dup) {
+      setErr("该手机号已存在，请直接编辑原账号")
+      return
+    }
+
     setSaving(true)
     setErr("")
     try {
-      const changed = m !== props.settings.mobile || p !== props.settings.password || d !== props.settings.deviceID
-      if (changed) clearTelecomCache(true)
-      const next: ChinaTelecomSettings = { ...props.settings, mobile: m, password: p, deviceID: d }
-      saveChinaTelecomSettings(next)
-      const res = await loadCarrierData({ forceRefresh: true })
+      const { account, credentialChanged } = upsertTelecomAccount({
+        id: props.account?.id,
+        mobile: m,
+        password: p,
+        name: n,
+        deviceID: d,
+      })
+      if (credentialChanged) {
+        clearAccountCache(account.id, true)
+      }
+      props.onChanged()
+
+      const res = await loadAccountCarrierData(account, { forceRefresh: true })
       reloadWidgetsSafely()
-      props.onSaved(next)
+      if (!aliveRef.current) return
+
       if (res.data) {
         dismiss()
       } else {
-        setErr(res.error || "登录或查询失败，请核对手机号与服务密码")
+        setErr(res.error || "账号已保存，但登录或查询失败，请核对手机号与服务密码")
       }
     } catch (e) {
-      setErr(errToString(e))
+      if (aliveRef.current) setErr(errToString(e))
     } finally {
-      setSaving(false)
+      if (aliveRef.current) setSaving(false)
     }
   }
 
+  async function handleDelete() {
+    if (!props.account || saving) return
+    try {
+      const ok = await Dialog?.confirm?.({
+        title: "删除电信账号",
+        message: `确认删除账号 ${maskMobile(props.account.mobile)} 吗？将同时清除该账号在 Keychain 中的密码与本地缓存。`,
+        confirmLabel: "删除",
+        cancelLabel: "取消",
+      })
+      if (!ok || !aliveRef.current) return
+    } catch {}
+    clearAccountCache(props.account.id, true)
+    removeTelecomAccount(props.account.id)
+    props.onChanged()
+    reloadWidgetsSafely()
+    if (aliveRef.current) dismiss()
+  }
+
   return (
-    <Form navigationTitle="电信账号" navigationBarTitleDisplayMode="inline">
+    <Form navigationTitle={isEdit ? "编辑电信账号" : "添加电信账号"} navigationBarTitleDisplayMode="inline">
       <Section
         header={<Text>登录凭据</Text>}
         footer={
           <Text font="caption2" foregroundStyle="secondaryLabel">
-            手机号与服务密码仅保存在本机 Scripting Storage，用于直接请求中国电信官方接口；设备 ID 通常可留空。
+            服务密码与登录凭证加密保存在系统 Keychain（当前脚本独立沙盒），仅用于直连中国电信官方查询接口。
           </Text>
         }
       >
@@ -184,6 +243,7 @@ function AccountSettingsPage(props: {
           <SecureField title="服务密码" value={password} prompt="请输入服务密码" onChanged={setPassword} />
         )}
         <Toggle title="显示明文密码" value={showPwd} onChanged={setShowPwd} />
+        <TextField title="备注名称" value={name} prompt="选填，如：主号 / 副卡" onChanged={setName} />
         <TextField title="设备 ID" value={deviceID} prompt="选填，留空自动生成" onChanged={setDeviceID} />
       </Section>
 
@@ -195,6 +255,15 @@ function AccountSettingsPage(props: {
           disabled={saving}
           action={handleSave}
         />
+        {isEdit ? (
+          <Button
+            title="删除此账号"
+            systemImage="trash"
+            role="destructive"
+            disabled={saving}
+            action={handleDelete}
+          />
+        ) : null}
       </Section>
     </Form>
   )
@@ -225,32 +294,33 @@ const STALE_OPTIONS = [
   { label: "7 天", value: 10080 },
 ]
 
-function AdvancedSettingsPage(props: {
-  settings: ChinaTelecomSettings
-  onUpdate: (next: ChinaTelecomSettings) => void
-}) {
-  const [cache, setCache] = useState<CacheConfig>(props.settings.cache)
-  const [scopeKey, setScopeKey] = useState<string>(props.settings.cacheScopeKey)
+function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) => void }) {
+  const [cache, setCache] = useState<CacheConfig>(() => loadChinaTelecomSettings().cache)
   const [fullscreen, setFullscreen] = useState<boolean>(() => readFullscreenPref(true))
 
+  const latestRefresh = loadChinaTelecomSettings().refreshInterval
   const ttlActualMinutes = Math.max(
     240,
-    cache.ttlPolicy === "fixed" ? cache.ttlMinutesFixed : props.settings.refreshInterval,
+    cache.ttlPolicy === "fixed" ? cache.ttlMinutesFixed : latestRefresh,
   )
 
   function patchCache(patch: Partial<CacheConfig>) {
-    const merged = normalizeCacheConfig({ ...cache, ...patch }, props.settings.refreshInterval)
+    const latest = loadChinaTelecomSettings()
+    const merged = normalizeCacheConfig({ ...cache, ...patch }, latest.refreshInterval)
     setCache(merged)
-    props.onUpdate({ ...props.settings, cache: merged, cacheScopeKey: scopeKey.trim() })
+    const next: ChinaTelecomSettings = { ...latest, cache: merged }
+    saveChinaTelecomSettings(next)
+    props.onChanged(next)
+    reloadWidgetsSafely()
   }
 
   async function handleClear(includeAuth: boolean) {
-    clearTelecomCache(includeAuth)
+    clearAllTelecomCache(includeAuth)
     reloadWidgetsSafely()
     try {
       await Dialog?.alert?.({
-        title: includeAuth ? "已重置缓存与登录态" : "已清除本地缓存",
-        message: includeAuth ? "下次刷新将重新登录电信账号。" : "本地数据缓存已清空。",
+        title: includeAuth ? "已重置全部缓存与登录态" : "已清除本地缓存",
+        message: includeAuth ? "下次刷新将重新登录各电信账号。" : "所有账号的本地余量缓存已清空。",
         buttonLabel: "知道了",
       })
     } catch {}
@@ -264,7 +334,7 @@ function AdvancedSettingsPage(props: {
           <Text font="caption2" foregroundStyle="secondaryLabel">
             {`当前有效期 ${formatDuration(ttlActualMinutes)}，失败兜底 ${
               cache.allowStaleOnError ? formatDuration(cache.maxStaleMinutes) : "关闭"
-            }。`}
+            }。各账号缓存与登录凭证已按账号独立隔离。`}
           </Text>
         }
       >
@@ -329,26 +399,11 @@ function AdvancedSettingsPage(props: {
                 ))}
               </Picker>
             ) : null}
-
-            <Toggle
-              title="复用旧指纹缓存"
-              value={cache.allowStaleOnKeyMismatch}
-              onChanged={(v: boolean) => patchCache({ allowStaleOnKeyMismatch: v })}
-            />
           </>
         ) : null}
       </Section>
 
-      <Section header={<Text>显示与隔离</Text>}>
-        <TextField
-          title="隔离标识"
-          value={scopeKey}
-          prompt="选填（如：主号 / 副号）"
-          onChanged={(v: string) => {
-            setScopeKey(v)
-            props.onUpdate({ ...props.settings, cache, cacheScopeKey: v.trim() })
-          }}
-        />
+      <Section header={<Text>界面显示</Text>}>
         <Toggle
           title="全屏打开设置"
           value={fullscreen}
@@ -373,25 +428,29 @@ function SettingsView() {
   const dismiss = Navigation.useDismiss()
   const scriptVersion = readScriptVersion()
   const [settings, setSettings] = useState<ChinaTelecomSettings>(() => loadChinaTelecomSettings())
+  const [accounts, setAccounts] = useState<TelecomAccount[]>(() => loadTelecomAccounts())
   const [busy, setBusy] = useState<boolean>(false)
 
-  function persist(next: ChinaTelecomSettings, reload = true) {
-    setSettings(next)
-    saveChinaTelecomSettings(next)
-    if (reload) reloadWidgetsSafely()
+  function syncAccounts() {
+    setAccounts(loadTelecomAccounts())
   }
 
   function patchUi(patch: Partial<ChinaTelecomSettings>) {
-    persist({ ...settings, ...patch }, true)
+    const latest = loadChinaTelecomSettings()
+    const next: ChinaTelecomSettings = { ...latest, ...patch }
+    setSettings(next)
+    saveChinaTelecomSettings(next)
+    reloadWidgetsSafely()
   }
 
   async function refreshNow() {
     if (busy) return
-    if (!settings.mobile || !settings.password) {
+    const currentAccounts = loadTelecomAccounts()
+    if (!currentAccounts.length) {
       try {
         await Dialog?.alert?.({
-          title: "尚未配置账号",
-          message: "请先进入「电信账号」填写手机号与服务密码。",
+          title: "尚未添加账号",
+          message: "请先点击「添加电信账号」配置手机号与服务密码。",
           buttonLabel: "知道了",
         })
       } catch {}
@@ -399,12 +458,12 @@ function SettingsView() {
     }
     setBusy(true)
     try {
-      const res = await loadCarrierData({ forceRefresh: true })
+      const summary = await refreshAllAccounts()
       reloadWidgetsSafely()
-      if (!res.data || (res.stale && res.error)) {
+      if (summary.errors.length > 0) {
         await Dialog?.alert?.({
-          title: res.data ? "已使用兜底缓存" : "刷新失败",
-          message: res.error || "请检查账号、密码或网络连接。",
+          title: summary.okCount > 0 ? "部分账号刷新异常" : "刷新失败",
+          message: summary.errors.join("\n"),
           buttonLabel: "知道了",
         })
       }
@@ -448,13 +507,12 @@ function SettingsView() {
     try {
       await Dialog?.alert?.({
         title: "已请求刷新",
-        message: "已将当前余量与外观设置同步至桌面小组件。",
+        message: "已将当前账号数据与外观设置同步至桌面小组件。",
         buttonLabel: "好",
       })
     } catch {}
   }
 
-  const masked = maskMobile(settings.mobile)
   const cacheSummary = !settings.cache.enabled
     ? "已关闭"
     : settings.cache.mode === "network_only"
@@ -482,7 +540,7 @@ function SettingsView() {
           ),
         }}
       >
-        {/* 1. 账号与策略（置顶） */}
+        {/* 1. 账号与策略（置顶，支持多电信账号） */}
         <Section
           header={
             <HStack frame={{ maxWidth: "infinity" }}>
@@ -495,21 +553,61 @@ function SettingsView() {
               </ZStack>
             </HStack>
           }
+          footer={
+            accounts.length > 0 ? (
+              <Text font="caption2" foregroundStyle="secondaryLabel">
+                桌面添加多个小组件时，长按小组件「编辑小组件 → 参数」填写序号（如 1、2）、手机号或备注名即可切换对应号码；留空默认显示第 1 个。
+              </Text>
+            ) : undefined
+          }
         >
-          <NavigationLink
-            destination={
-              <AccountSettingsPage
-                settings={settings}
-                onSaved={(next) => setSettings(next)}
-              />
-            }
-          >
+          {accounts.map((acc, idx) => (
+            <HStack
+              key={acc.id}
+              trailingSwipeActions={{
+                allowsFullSwipe: false,
+                actions: [
+                  <Button
+                    title="删除"
+                    role="destructive"
+                    disabled={busy}
+                    action={() => {
+                      clearAccountCache(acc.id, true)
+                      removeTelecomAccount(acc.id)
+                      syncAccounts()
+                      reloadWidgetsSafely()
+                    }}
+                  />,
+                ],
+              }}
+            >
+              <NavigationLink destination={<AccountEditPage account={acc} onChanged={syncAccounts} />}>
+                <HStack alignment="center" spacing={10} padding={{ vertical: 3 }}>
+                  <TelecomLogo size={19} />
+                  <Text font={13} fontWeight="semibold" monospacedDigit foregroundStyle={SUB}>
+                    {`${idx + 1}.`}
+                  </Text>
+                  <Text font={15} fontWeight="medium" monospacedDigit foregroundStyle={FG} lineLimit={1}>
+                    {maskMobile(acc.mobile)}
+                  </Text>
+                  {acc.name ? (
+                    <ZStack alignment="center" background={<Capsule fill={ICON_BG.blue} />} fixedSize>
+                      <Text font={11} fontWeight="semibold" foregroundStyle={BLUE} padding={{ horizontal: 7, vertical: 1.5 }} lineLimit={1}>
+                        {acc.name}
+                      </Text>
+                    </ZStack>
+                  ) : null}
+                  <Spacer />
+                </HStack>
+              </NavigationLink>
+            </HStack>
+          ))}
+
+          <NavigationLink destination={<AccountEditPage onChanged={syncAccounts} />}>
             <SettingIconRow
-              icon="person.crop.circle.fill"
-              title="电信账号"
-              subtitle="手机号、服务密码与设备标识"
-              trailing={masked || "未配置"}
-              trailingColor={masked ? SUB : ORANGE}
+              icon="plus.circle.fill"
+              title="添加电信账号"
+              subtitle={accounts.length > 0 ? `已配置 ${accounts.length} 个号码` : "配置中国电信手机号与服务密码"}
               fgColor={INDIGO}
               bgColor={ICON_BG.indigo}
             />
@@ -517,10 +615,7 @@ function SettingsView() {
 
           <NavigationLink
             destination={
-              <AdvancedSettingsPage
-                settings={settings}
-                onUpdate={(next) => persist(next, true)}
-              />
+              <AdvancedSettingsPage onChanged={(next) => setSettings(next)} />
             }
           >
             <SettingIconRow
@@ -534,7 +629,7 @@ function SettingsView() {
           </NavigationLink>
         </Section>
 
-        {/* 2. 桌面小组件（参考 scriptgit 原生预览与刷新入口） */}
+        {/* 2. 桌面小组件 */}
         <Section header={<Text>桌面小组件</Text>}>
           <Button
             buttonStyle="plain"

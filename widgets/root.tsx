@@ -158,12 +158,11 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   if (family === "systemSmall") {
     return (
       <SmallLayout
+        accountId={data.accountId}
         feeTitle={data.fee.title}
         feeBalance={data.fee.balance}
-        feeUnit={data.fee.unit}
         isArrear={data.fee.isArrear}
         updateTime={data.updateTime}
-        sourceTag={data.sourceTag}
         totalFlowLabel={includeDirectionalInTotal ? "总流量" : "通用流量"}
         totalFlowValue={includeDirectionalInTotal ? totalFmt.balance : flowFmt.balance}
         totalFlowUnit={includeDirectionalInTotal ? totalFmt.unit : flowFmt.unit}
@@ -187,6 +186,7 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
 
   const useTotalFlow = !!mediumUseThreeCard || !hasOtherFlow
   const sharedProps = {
+    accountId: data.accountId,
     showRemainRatio,
     mobileMasked: data.mobileMasked,
     feeTitle: data.fee.title,
@@ -194,7 +194,6 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
     feeUnit: data.fee.unit,
     isArrear: data.fee.isArrear,
     updateTime: data.updateTime,
-    sourceTag: data.sourceTag,
     flowTitle: useTotalFlow ? totalFlowTitle : flowTitle,
     flowValueText: useTotalFlow ? totalFlowValueText : flowValueText,
     flowTotalText: useTotalFlow ? totalFlowTotalText : flowTotalText,

@@ -16,12 +16,11 @@ import {
 } from "../theme"
 
 export type SmallCardProps = {
+  accountId?: string
   feeTitle: string
   feeBalance: string
-  feeUnit: string
   isArrear?: boolean
   updateTime: string
-  sourceTag?: string
 
   totalFlowLabel: string
   totalFlowValue: string
@@ -94,7 +93,7 @@ export function SmallLayout(props: SmallCardProps) {
       <HStack alignment="center" spacing={5} frame={{ maxWidth: "infinity" }}>
         <TelecomLogo size={16} />
         <Spacer minLength={2} />
-        <HeaderRefreshButton time={props.updateTime} compact />
+        <HeaderRefreshButton time={props.updateTime} accountId={props.accountId} compact />
       </HStack>
 
       <HStack alignment="lastTextBaseline" spacing={2} frame={{ maxWidth: "infinity" }}>
