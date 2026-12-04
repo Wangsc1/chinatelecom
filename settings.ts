@@ -12,7 +12,7 @@ import {
   safeSetObject,
 } from "./storage"
 
-export const APP_VERSION = "1.7.0"
+export const APP_VERSION = "1.7.1"
 
 export const SETTINGS_KEY = "china_telecom"
 export const ACCOUNTS_KEY = `${SETTINGS_KEY}:accounts`
@@ -61,8 +61,6 @@ export type CacheConfig = {
 
 export type UiSettings = {
   showRemainRatio: boolean
-  mediumUseThreeCard: boolean
-  smallMiniBarUseTotalFlow: boolean
   includeDirectionalInTotal: boolean
 }
 
@@ -84,8 +82,6 @@ export const REFRESH_OPTIONS: Array<{ label: string; value: number }> = [
 
 export const DEFAULT_UI: UiSettings = {
   showRemainRatio: true,
-  mediumUseThreeCard: false,
-  smallMiniBarUseTotalFlow: false,
   includeDirectionalInTotal: true,
 }
 
@@ -114,11 +110,6 @@ export function pickUiSettings(src?: Partial<UiSettings>): UiSettings {
   const s = src || {}
   return {
     showRemainRatio: typeof s.showRemainRatio === "boolean" ? s.showRemainRatio : DEFAULT_UI.showRemainRatio,
-    mediumUseThreeCard: typeof s.mediumUseThreeCard === "boolean" ? s.mediumUseThreeCard : DEFAULT_UI.mediumUseThreeCard,
-    smallMiniBarUseTotalFlow:
-      typeof s.smallMiniBarUseTotalFlow === "boolean"
-        ? s.smallMiniBarUseTotalFlow
-        : DEFAULT_UI.smallMiniBarUseTotalFlow,
     includeDirectionalInTotal:
       typeof s.includeDirectionalInTotal === "boolean"
         ? s.includeDirectionalInTotal
