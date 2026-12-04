@@ -12,7 +12,7 @@ import {
   safeSetObject,
 } from "./storage"
 
-export const APP_VERSION = "1.7.1"
+export const APP_VERSION = "1.7.2"
 
 export const SETTINGS_KEY = "china_telecom"
 export const ACCOUNTS_KEY = `${SETTINGS_KEY}:accounts`
@@ -70,14 +70,9 @@ export type ChinaTelecomSettings = UiSettings & {
 }
 
 export const REFRESH_OPTIONS: Array<{ label: string; value: number }> = [
-  { label: "15 分钟", value: 15 },
-  { label: "30 分钟", value: 30 },
   { label: "1 小时", value: 60 },
   { label: "2 小时", value: 120 },
   { label: "3 小时", value: 180 },
-  { label: "6 小时", value: 360 },
-  { label: "12 小时", value: 720 },
-  { label: "24 小时", value: 1440 },
 ]
 
 export const DEFAULT_UI: UiSettings = {
@@ -103,7 +98,9 @@ export const defaultChinaTelecomSettings: ChinaTelecomSettings = {
 export function resolveRefreshInterval(v: unknown, fallback = 180): number {
   const n = Number(v)
   if (!Number.isFinite(n) || n <= 0) return fallback
-  return Math.max(5, Math.floor(n))
+  if (n <= 90) return 60
+  if (n <= 150) return 120
+  return 180
 }
 
 export function pickUiSettings(src?: Partial<UiSettings>): UiSettings {
