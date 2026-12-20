@@ -1,0 +1,753 @@
+const fs = require('fs'),
+  path = require('path'),
+  es = require('esbuild'),
+  assert = require('assert/strict'),
+  cp = require('child_process');
+const files = cp.execSync('git ls-files', {
+    encoding: 'utf8'
+  }).trim().split('\n'),
+  js = new Map();
+for (const f of files.filter(x => /\.tsx?$/.test(x))) {
+  let out = es.transformSync(fs.readFileSync(f, 'utf8'), {
+    jsx: 'automatic',
+    format: 'cjs',
+    target: 'es2022',
+    loader: f.endsWith('x') ? 'tsx' : 'ts'
+  });
+  assert.equal(out.warnings.length, 0);
+  js.set(f, out.code)
+}
+for (const f of ['index.tsx', 'app_intents.tsx', 'widget.tsx']) assert.equal(es.buildSync({
+  entryPoints: [f],
+  bundle: true,
+  external: ['scripting', 'react/jsx-runtime'],
+  write: false,
+  jsx: 'automatic',
+  target: 'es2022'
+}).warnings.length, 0);
+console.log('PASS', files.length, 'files;', js.size, 'transformed; 3 entries bundled');
+const root = 'china_telecom',
+  ak = root + ':accounts',
+  kc = i => root + ':auth:' + i,
+  ck = i => root + ':cache:data:' + i,
+  pw = i => root + ':pwd:' + i;
+const st = new Map(),
+  key = new Map(),
+  filesys = new Map(),
+  mods = new Map(),
+  jsx = (type, props) => ({
+    type,
+    props
+  }),
+  flush = () => new Promise(r => setImmediate(r));
+let mode, screen, dialog, actions, impl, calls, alerts, view, hook, slots, errors, exit, reloads, renames,
+  writes;
+const date = () => Date.now();
+const Storage = {
+  get: k => st.get(k),
+  set: (k, v) => {
+    st.set(k, v);
+    return true
+  },
+  remove: k => st.delete(k)
+};
+const Keychain = {
+  get: k => key.get(k) ?? null,
+  set: (k, v) => {
+    if (mode === 'false') return false;
+    if (mode === 'throw') throw Error('locked');
+    key.set(k, v);
+    return true
+  },
+  remove: k => key.delete(k)
+};
+const FileManager = {
+  appGroupDocumentsDirectory: '/group',
+  existsSync: k => filesys.has(k),
+  readAsStringSync: k => filesys.get(k),
+  writeAsStringSync: (k, v) => {
+    writes.push(k);
+    filesys.set(k, v)
+  },
+  removeSync: k => filesys.delete(k),
+  renameSync: (k, b) => {
+    renames++;
+    filesys.set(b, filesys.get(k));
+    filesys.delete(k)
+  }
+};
+const Dialog = {
+  confirm: async () => {
+    if (dialog === 'throw') throw Error('UI');
+    return dialog
+  },
+  alert: async x => alerts.push(x)
+};
+const Widget = {
+  parameter: '',
+  family: 'systemMedium',
+  present: (el, opts) => view = {
+    el,
+    opts
+  },
+  reloadAll: () => {
+    reloads++
+  }
+};
+const S = new Proxy({
+  Widget,
+  fetch: async (url, opt) => {
+    const b = JSON.parse(opt.body);
+    calls.push(b.headerInfos.code);
+    return impl(b.headerInfos)
+  },
+  AppIntentManager: {
+    register: c => {
+      actions = c;
+      return x => x
+    }
+  },
+  AppIntentProtocol: {
+    AppIntent: 'intent'
+  },
+  Navigation: {
+    useDismiss: () => () => exit++,
+    present: async p => {
+      screen = p.element
+    }
+  },
+  Script: {
+    metadata: {
+      version: require('../script.json').version
+    },
+    exit() {}
+  },
+  useRef: x => ({
+    current: x
+  }),
+  useEffect: () => {},
+  useState: x => {
+    const localSlots = slots,
+      i = hook++;
+    if (!(i in slots)) slots[i] = typeof x === 'function' ? x() : x;
+    return [slots[i], v => {
+      localSlots[i] = typeof v === 'function' ? v(localSlots[i]) : v;
+      if (typeof v === 'string' && v) errors.push(v)
+    }]
+  }
+}, {
+  get: (t, p) => t[p] ?? p
+});
+
+function load(f) {
+  if (f === 'module/jsencrypt') return require(path.resolve(f + '.js'));
+  if (!js.has(f)) f += js.has(f + '.tsx') ? '.tsx' : '.ts';
+  if (mods.has(f)) return mods.get(f);
+  const m = {
+    exports: {}
+  };
+  const local = x => x === 'scripting' ? S : x === 'react/jsx-runtime' ? {
+    jsx,
+    jsxs: jsx,
+    Fragment: 'Fragment'
+  } : load(path.join(path.dirname(f), x));
+  new Function('require', 'exports', 'module', 'Storage', 'Keychain', 'FileManager', 'Dialog', js.get(f))(
+    local, m.exports, m, Storage, Keychain, FileManager, Dialog);
+  mods.set(f, m.exports);
+  return m.exports
+}
+const cfg = load('settings'),
+  api = load('telecomApi'),
+  renderer = load('widgets/root');
+load('index');
+
+function reset(n = 1, cache = {}, interval = 60) {
+  st.clear();
+  filesys.clear();
+  key.clear();
+  calls = [];
+  errors = [];
+  slots = [];
+  alerts = [];
+  writes = [];
+  renames = exit = reloads = hook = 0;
+  mode = 'ok';
+  dialog = false;
+  view = null;
+  Widget.family = 'systemMedium';
+  Widget.parameter = '1';
+  impl = async () => ({
+    ok: false,
+    status: 503
+  });
+  st.set(root, {
+    refreshInterval: interval,
+    cache
+  });
+  st.set(ak, []);
+  for (let i = 1; i <= n; i++) {
+    const mobile = '1000000000' + i,
+      id = 'id' + i;
+    st.get(ak).push({
+      id,
+      mobile,
+      deviceID: '',
+      name: 'sim' + i
+    });
+    key.set(pw(id), 'dummy');
+    key.set(kc(id), JSON.stringify({
+      mobile,
+      token: 'sim' + i
+    }))
+  }
+  return cfg.loadTelecomAccounts()[0]
+}
+const ok = data => ({
+    ok: true,
+    text: async () => JSON.stringify(data)
+  }),
+  body = data => ok({
+    responseData: {
+      resultCode: '0000',
+      data
+    }
+  }),
+  good = (fee = 88) => body({
+    balanceInfo: {
+      indexBalanceDataInfo: {
+        balance: fee
+      }
+    },
+    flowInfo: {
+      commonFlow: {
+        balance: 1048576
+      },
+      specialAmount: {
+        balance: 2097152
+      }
+    },
+    voiceInfo: {
+      voiceDataInfo: {
+        balance: 70,
+        used: 30
+      }
+    }
+  });
+
+function seed(acc, minutes = 1) {
+  const data = api.convertToCarrierData({
+    balanceInfo: {
+      indexBalanceDataInfo: {
+        balance: 88
+      }
+    }
+  }, acc.mobile, date() - minutes * 60000, acc.id);
+  st.set(ck(acc.id), {
+    data,
+    updatedAt: data.updatedAt,
+    mobile: acc.mobile
+  })
+}
+
+function render(el = screen, fresh = true) {
+  hook = 0;
+  if (fresh) slots = [];
+  return el.type(el.props)
+}
+
+function collect(el, type) {
+  if (Array.isArray(el)) return el.flatMap(e => collect(e, type));
+  if (!el?.props) return [];
+  return [...((el.type === type || el.type?.name === type) ? [el.props] : []), ...collect(el.props.children,
+    type)]
+}
+const button = (x, title) => collect(x, 'Button').find(p => p.title === title || p.children?.props?.title ===
+    title),
+  dest = (x, i) => collect(x, 'NavigationLink').at(i).destination;
+async function widget() {
+  view = null;
+  mods.delete('widget.tsx');
+  load('widget');
+  await flush();
+  assert(view);
+  return Math.round((view.opts.reloadPolicy.date - date()) / 60000)
+}
+const {
+  test
+} = require('node:test')
+const login = () => body({
+  loginSuccessResult: {
+    token: 'simulation'
+  }
+})
+const success = async h => h.code === 'userLoginNormal' ? login() : good()
+const active = () => true
+
+function expand(el) {
+  if (Array.isArray(el)) return el.map(expand);
+  if (!el?.props) return el;
+  return typeof el.type === 'function' ? expand(el.type(el.props)) : expand(el.props.children)
+}
+
+test('首页、版本、刷新档位和七种布局', async () => {
+  reset(2);
+  assert.equal(cfg.APP_VERSION, require('../script.json').version)
+  const sections = collect(render(), 'Section');
+  assert.equal(sections.length, 2)
+  assert.deepEqual(sections[1].children.map(c => (c.props.label ?? c.props.children).props.title), [
+    '显示剩余比例', '刷新间隔', '预览桌面小组件', '立即刷新桌面小组件'
+  ])
+  assert.deepEqual(cfg.REFRESH_OPTIONS.map(o => o.value), [60, 120, 180]);
+  impl = async h => good(h.token === 'sim1' ? 11 : 22)
+  await actions.perform({
+    accountId: 'id2'
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(reloads, 1);
+  assert.equal(st.get(ck('id2')).data.fee.balance, '22.00');
+  const sample = st.get(ck('id1')).data
+  for (const family of ['systemSmall', 'systemMedium', 'systemLarge', 'systemExtraLarge',
+      'accessoryCircular', 'accessoryRectangular', 'accessoryInline'
+    ]) {
+    Widget.family = family;
+    for (const showRemainRatio of [true, false]) {
+      const str = JSON.stringify(expand(renderer.WidgetRoot({
+        data: sample,
+        ui: {
+          showRemainRatio
+        }
+      })));
+      assert(str.includes('11.00'));
+      assert(!str.includes('NaN'));
+      if (family.startsWith('system')) assert(str.includes('定向'))
+    }
+  }
+})
+test('三个破坏性入口只有明确确认才执行', async () => {
+  for (const entry of ['swipe', 'edit', 'reset'])
+    for (const response of [false, 'throw', undefined, true]) {
+      const a = reset();
+      seed(a);
+      dialog = response;
+      const home = render();
+      const action = entry === 'swipe' ? collect(home, 'HStack').find(p => p.trailingSwipeActions)
+        .trailingSwipeActions.actions[0].props.action : entry === 'edit' ? button(render(dest(home, 0)),
+          '删除此账号').action : button(render(dest(home, -1)), '重置缓存与登录态').action;
+      await action();
+      await flush();
+      const removed = response === true;
+      assert.equal(st.get(ak).length, removed && entry !== 'reset' ? 0 : 1);
+      assert.equal(key.has(kc(a.id)), !removed);
+      assert.equal(st.has(ck(a.id)), !removed);
+      assert.equal(key.has(pw(a.id)), entry === 'reset' || !removed)
+    }
+})
+test('旧密码迁移失败时不丢失；不新增明文，旧降级副本可迁移', () => {
+  for (const fail of ['throw', 'false']) {
+    reset(0);
+    st.delete(ak);
+    st.set(root, {
+      mobile: '10000000001',
+      password: 'dummy'
+    });
+    mode = fail;
+    assert.throws(() => cfg.loadTelecomAccounts(), /Keychain/);
+    assert.equal(st.get(root).password, 'dummy');
+    assert(!st.has(ak));
+    assert(![...st.keys()].some(k => k.includes('kc_fallback')));
+    mode = 'ok';
+    assert.equal(cfg.loadTelecomAccounts()[0].password, 'dummy');
+    assert(!('password' in st.get(root)))
+  }
+  const a = reset();
+  const fb = root + ':kc_fallback:' + pw(a.id);
+  key.delete(pw(a.id));
+  st.set(fb, 'old');
+  mode = 'throw';
+  assert.equal(cfg.loadTelecomAccounts()[0].password, '');
+  assert(st.has(fb));
+  mode = 'ok';
+  assert.equal(cfg.loadTelecomAccounts()[0].password, 'old');
+  assert(!st.has(fb))
+})
+test('保存和验证失败不覆盖；原页修正重试只创建一个账号', async () => {
+  reset(0);
+  const page = dest(render(), 0);
+  const form = render(page);
+  collect(form, 'LabeledInputRow')[0].onChanged('10000000001');
+  collect(form, 'LabeledInputRow')[1].onChanged('dummy');
+  const save = () => button(render(page, false), '保存并测试连接').action();
+  await save();
+  assert.equal(st.get(ak).length, 0);
+  assert.equal(exit, 0);
+  assert.match(errors.at(-1), /503/);
+  impl = success;
+  await save();
+  assert.equal(st.get(ak).length, 1);
+  assert.equal(exit, 1)
+  const a = reset();
+  seed(a);
+  const old = key.get(kc(a.id));
+  await button(render(dest(render(), 0)), '保存并测试连接').action();
+  assert.equal(exit, 0);
+  assert.equal(key.get(kc(a.id)), old);
+  assert(st.has(ck(a.id)));
+  assert.deepEqual(calls, ['userLoginNormal'])
+  impl = success;
+  const changed = {
+    ...a,
+    password: 'different'
+  };
+  mode = 'false';
+  await assert.rejects(api.verifyAndSaveAccount(changed, active), /服务密码/);
+  mode = 'ok';
+  assert.equal(cfg.loadTelecomAccounts()[0].password, 'dummy');
+  const put = Storage.set;
+  Storage.set = (k, v) => k === ak ? false : put(k, v);
+  try {
+    await assert.rejects(api.verifyAndSaveAccount(changed, active), /账号列表/)
+  } finally {
+    Storage.set = put
+  }
+  assert.equal(cfg.loadTelecomAccounts()[0].password, 'dummy');
+  assert.equal(key.get(kc(a.id)), old)
+})
+test('迟到的登录与查询不能重建已删账号、已重置凭据或覆盖新密码测试', async () => {
+  for (const op of ['delete', 'reset', 'edit']) {
+    const a = reset();
+    key.delete(kc(a.id));
+    let release;
+    impl = async h => h.code === 'userLoginNormal' ? new Promise(r => release = r) : good(95);
+    const pending = api.loadAccountCarrierData(a);
+    if (op === 'delete') {
+      cfg.removeTelecomAccount(a);
+      api.clearAccountCache(a.id, true)
+    } else if (op === 'reset') api.clearAllTelecomCache(true);
+    else {
+      impl = success;
+      await api.verifyAndSaveAccount({
+        ...a,
+        password: 'different'
+      }, active);
+      assert.equal(cfg.loadTelecomAccounts()[0].password, 'different');
+      assert.equal(calls.filter(x => x === 'userLoginNormal').length, 2)
+    }
+    release(login());
+    assert.equal((await pending).decision, 'invalidated');
+    if (op === 'edit') assert.equal(st.get(ck(a.id)).data.fee.balance, '88.00');
+    else {
+      assert(!key.has(kc(a.id)));
+      assert(!st.has(ck(a.id)));
+      assert.equal(filesys.size, 0)
+    }
+  }
+})
+test('异常回包不删 Token、不写零；真实零和明确失效重登正常', async () => {
+  for (const response of [{
+      ok: false,
+      status: 503
+    }, {
+      ok: false,
+      status: 403
+    }, ok({}), ok({
+      responseData: {
+        resultCode: 'BUSY',
+        resultDesc: '系统繁忙'
+      }
+    }), ok({
+      responseData: {
+        resultCode: '0000'
+      }
+    }), body({}), body({
+      balanceInfo: {
+        indexBalanceDataInfo: {
+          balance: '--'
+        }
+      }
+    })]) {
+    const a = reset();
+    seed(a, 80);
+    impl = async () => response;
+    const r = await api.loadAccountCarrierData(a);
+    assert.equal(r.decision, 'stale_fallback');
+    assert.equal(r.data.fee.balance, '88.00');
+    assert.equal(calls.length, 1);
+    assert(key.has(kc(a.id)))
+  }
+  const a = reset();
+  impl = async h => h.token === 'sim1' ? ok({
+    responseData: {
+      resultCode: '9999',
+      resultDesc: '登录失效'
+    }
+  }) : h.code === 'userLoginNormal' ? login() : good(0);
+  assert.equal((await api.loadAccountCarrierData(a)).data.fee.balance, '0.00');
+  assert.equal(calls.length, 3);
+  assert.equal(JSON.parse(key.get(kc(a.id))).token, 'simulation')
+})
+test('仅缓存不联网、不误报最新，未解锁也能读取有效快照', async () => {
+  for (const minutes of [1, 300]) {
+    const a = reset(1, {
+      mode: 'cache_only'
+    });
+    seed(a, minutes);
+    key.delete(pw(a.id));
+    await button(render(), '立即刷新桌面小组件').action();
+    await flush();
+    assert.match(alerts.at(-1).title, /未联网/);
+    assert.match(alerts.at(-1).message, new RegExp(minutes + ' 分钟前'));
+    assert.equal((await api.refreshAllAccounts()).okCount, 0);
+    assert.equal(await widget(), 60);
+    await assert.rejects(api.verifyAndSaveAccount(a, active), /仅缓存/);
+    assert.equal(calls.length, 0)
+  }
+})
+test('关缓存不写；仅网络手动重载去重；损坏或跨号主槽改读有效备份', async () => {
+  let a = reset(1, {
+    enabled: false
+  });
+  impl = success;
+  await actions.perform({
+    accountId: a.id
+  });
+  assert.equal(calls.length, 0);
+  await widget();
+  assert.equal(calls.length, 1);
+  assert(!st.has(ck(a.id)));
+  assert.equal(filesys.size, 0)
+  a = reset(1, {
+    mode: 'network_only'
+  });
+  impl = success;
+  await actions.perform({
+    accountId: a.id
+  });
+  await widget();
+  assert.equal(calls.length, 1);
+  assert.equal(renames, 1);
+  await api.loadAccountCarrierData(a, {
+    forceRefresh: true
+  });
+  assert.equal(renames, 2);
+  st.delete(ck(a.id));
+  st.get(root).cache.mode = 'cache_only';
+  const path = '/group/ct_data_id1.json',
+    bak = '/group/ct_data_id1.bak.json';
+  const env = JSON.parse(filesys.get(path));
+  for (const bad of [{
+      ...env,
+      data: {
+        fee: {
+          balance: '0'
+        }
+      }
+    }, {
+      ...env,
+      mobile: 'wrong'
+    }, {
+      ...env,
+      updatedAt: Date.now() + 60000
+    }, {
+      ...env,
+      data: {
+        ...env.data,
+        accountId: 'other'
+      }
+    }]) {
+    filesys.set(path, JSON.stringify(bad));
+    assert.equal((await api.loadAccountCarrierData(a)).data.fee.balance, '88.00')
+  };
+  filesys.delete(bak);
+  assert.equal((await api.loadAccountCarrierData(a)).decision, 'cache_only_miss')
+})
+test('按成功时间调度，网络错误与密码错误分开处理', async () => {
+  let a = reset();
+  seed(a, 50);
+  assert.equal(await widget(), 10);
+  assert.equal(calls.length, 0);
+  a = reset(1, {}, 180);
+  seed(a, 140);
+  assert.equal(await widget(), 40);
+  a = reset();
+  seed(a, 59);
+  assert.equal(await widget(), 15);
+  assert(key.has(kc(a.id)));
+  a = reset();
+  key.delete(kc(a.id));
+  impl = async () => ok({
+    responseData: {
+      resultCode: 'DENIED',
+      resultDesc: '密码错误'
+    }
+  });
+  assert.equal(await widget(), 60)
+})
+test('通用、定向、汇总加明细与负余额', () => {
+  const dir = {
+      title: '国内定向流量',
+      rightTitleHh: '1GB'
+    },
+    commonFlow = {
+      balance: 1048576
+    },
+    specialAmount = {
+      balance: 1048576
+    };
+  for (const flowInfo of [{
+      specialAmount
+    }, {
+      flowList: [dir]
+    }, {
+      commonFlow,
+      flowList: [dir]
+    }, {
+      commonFlow,
+      specialAmount,
+      flowList: [dir]
+    }]) {
+    const data = api.convertToCarrierData({
+      balanceInfo: {
+        indexBalanceDataInfo: {
+          balance: -3,
+          arrear: 3
+        }
+      },
+      flowInfo
+    });
+    assert.equal(data.flow.total, flowInfo.commonFlow ? 1024 : 0);
+    assert.equal(data.otherFlow.total, 1024);
+    assert.equal(data.fee.balance, '-3.00')
+  }
+})
+test('同名、尾号、全角序号及兜底时长档位', () => {
+  reset(2, {
+    maxStaleMinutes: 60
+  }, 180);
+  const ac = cfg.loadTelecomAccounts();
+  ac.forEach(a => a.name = 'shared');
+  assert.equal(cfg.resolveAccountForWidget(ac, 'shared').reason, 'ambiguous');
+  assert.equal(cfg.resolveAccountForWidget(ac, '２').account.id, 'id2');
+  assert.equal(cfg.resolveAccountForWidget(ac, '0002').account.id, 'id2');
+  assert.equal(cfg.resolveAccountForWidget(ac, '+86 100-0000-0001').account.id, 'id1');
+  const picker = collect(render(dest(render(), -1)), 'Picker').at(-1);
+  assert.equal(picker.value, 180);
+  assert.equal(picker.children[0].props.tag, 180)
+})
+test("单号和多号意图共享 7500ms 硬截止，响应体 5 秒上限", async t => {
+  const original = [Date.now, global.setTimeout, global.clearTimeout];
+  t.after(() => {
+    [Date.now, global.setTimeout, global.clearTimeout] = original
+  });
+  let now = Date.now(),
+    seq = 0;
+  const q = new Map();
+  Date.now = () => now;
+  global.setTimeout = (f, d) => {
+    q.set(++seq, {
+      at: now + d,
+      f
+    });
+    return seq
+  };
+  global.clearTimeout = i => q.delete(i);
+  async function step(ms) {
+    const end = now + ms;
+    await flush();
+    while (q.size) {
+      const [i, t] = [...q.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (t.at > end) break;
+      now = t.at;
+      q.delete(i);
+      t.f();
+      await flush()
+    }
+    now = end;
+    await flush()
+  }
+  for (const count of [1, 2, 5]) {
+    const a = reset(count);
+    impl = async h => {
+      if (h.code === 'userLoginNormal') return login();
+      if (h.token === 'simulation') return {
+        ok: true,
+        text: () => new Promise(() => {})
+      };
+      if (h.token !== 'sim1') return good();
+      return new Promise(r => setTimeout(() => r(ok({
+        responseData: {
+          resultCode: '9999',
+          resultDesc: '登录失效'
+        }
+      })), 4000))
+    };
+    const initial = api.loadAccountCarrierData(a, {
+      forceRefresh: true
+    });
+    const intent = actions.perform({
+      accountId: a.id
+    });
+    await step(7499);
+    assert.equal(reloads, 0);
+    await step(1);
+    assert.equal(reloads, 1);
+    await intent;
+    await step(1500);
+    await initial;
+    assert.equal(calls.length, count === 2 ? 4 : 3);
+    assert.equal(reloads, 1)
+  }
+  const a = reset();
+  impl = async () => ({
+    ok: true,
+    text: () => new Promise(() => {})
+  });
+  const x = api.loadAccountCarrierData(a);
+  await step(5000);
+  assert.equal((await x).decision, 'network_fail');
+  assert(key.has(kc(a.id)));
+  assert.equal(calls.length, 1)
+})
+test('账号索引中断与凭据回读失败时保留旧版配置，恢复后只迁移一次', () => {
+  for (const fail of ['index', 'readback']) {
+    reset(0)
+    st.delete(ak)
+    st.set(root, { mobile: '10000000001', password: 'legacy', refreshInterval: 120 })
+    const put = Storage.set, get = Keychain.get
+    if (fail === 'index') Storage.set = (k, value) => k === ak ? false : put(k, value)
+    else Keychain.get = () => null
+    try {
+      assert.throws(() => cfg.loadTelecomAccounts(), /账号列表|Keychain/)
+      assert.equal(st.get(root).password, 'legacy')
+    } finally {
+      Storage.set = put
+      Keychain.get = get
+    }
+    assert.equal(cfg.loadTelecomAccounts()[0].password, 'legacy')
+    assert.equal(cfg.loadTelecomAccounts().length, 1)
+    assert.equal(st.get(root).refreshInterval, 120)
+    assert.equal(st.get(root).password, undefined)
+  }
+})
+
+test('重命名和备用槽写入都失败时仍能读取上一次有效文件', async () => {
+  const a = reset()
+  impl = () => good(42)
+  await api.loadAccountCarrierData(a)
+  const rename = FileManager.renameSync, write = FileManager.writeAsStringSync
+  FileManager.renameSync = () => { throw Error('rename failed') }
+  FileManager.writeAsStringSync = (k, value) => {
+    if (k.endsWith('.json')) throw Error('write failed')
+    write(k, value)
+  }
+  try {
+    impl = () => good(66)
+    await api.loadAccountCarrierData(a, { forceRefresh: true })
+    st.delete(ck(a.id))
+    st.get(root).cache.mode = 'cache_only'
+    assert.equal((await api.loadAccountCarrierData(a)).data.fee.balance, '42.00')
+    assert.equal(filesys.size, 1)
+  } finally {
+    FileManager.renameSync = rename
+    FileManager.writeAsStringSync = write
+  }
+})
