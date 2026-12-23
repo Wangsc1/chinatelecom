@@ -1677,6 +1677,7 @@ test('数字备注与尾号交叉命中时拒绝误选；同尾号小号标题�
   const match=()=>cfg.resolveAccountForWidget(cfg.loadTelecomAccounts(),'0001')
   assert.equal(match().reason,'ambiguous')
   st.get(ak)[1].name='sim2';st.get(ak)[0].name='0001';assert.equal(match().account.id,'id1')
+  st.get(ak).forEach(account => {account.name=''})
   st.get(ak)[1].mobile='10100010001';key.delete(kc('id2'));impl=success;Widget.family='systemSmall'
   for(const param of ['1','2']) {
     Widget.parameter=param;await widget();const text=JSON.stringify(expand(view.el))
@@ -1783,4 +1784,36 @@ test('新增与改号均可仅凭有效余额保存，不继承其他号码的�
   const next=st.get(ck(a.id))
   assert.equal(next.mobile,newAccount.mobile);assert.equal(next.data.fee.balance,'0.00')
   assert.deepEqual(load('theme').quotas(next.data,true).map(r=>r.value),['—','—'])
+})
+
+test('四种桌面与锁屏矩形优先显示当前备注，不追加尾号；改备注不依赖快照更新',async()=>{
+  reset(2)
+  for(const a of cfg.loadTelecomAccounts())seed(a)
+  Widget.parameter='2'
+  for(const family of ['systemSmall','systemMedium','systemLarge','systemExtraLarge','accessoryRectangular']) {
+    Widget.family=family
+    for(const name of ['  示例号  ','这是一个很长的测试账号备注','  ']) {
+      st.get(ak)[1].name=name
+      await widget()
+      const text=JSON.stringify(expand(view.el))
+      assert.equal(view.el.props.data.accountId,'id2')
+      if(name.trim()) {
+        assert(text.includes(name.trim()));assert.doesNotMatch(text,/0002|\*{4}|sim1/)
+      } else assert(text.includes(family==='systemSmall'?'0002':'100****0002'))
+      if(family.startsWith('system'))assert.equal(footer().props.intent.accountId,'id2')
+    }
+  }
+  assert.equal(calls.length,0)
+})
+
+test('同尾号同备注时小号只展示备注；预览序号唯一且不泄露号码',async t=>{
+  reset(2);st.get(ak)[1].mobile='10100010001'
+  st.get(ak).forEach(account=>{account.name='示例号'})
+  for(const a of cfg.loadTelecomAccounts())seed(a)
+  Widget.family='systemSmall';Widget.parameter='2';await widget()
+  const text=JSON.stringify(expand(view.el));assert.match(text,/示例号/);assert.doesNotMatch(text,/0001|#2/)
+  let preview;Widget.preview=async opts=>{preview=opts};t.after(()=>{delete Widget.preview})
+  const page=render();pageChanged(page,'id2');button(render(screen,false),'预览桌面小组件').action();await flush()
+  assert.deepEqual(preview.parameters,{options:{'1 · 示例号':'1','2 · 示例号':'2'},default:'2 · 示例号'})
+  assert.equal(calls.length,0)
 })

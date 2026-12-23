@@ -3,26 +3,26 @@ import { Gauge, HStack, Image, RoundedRectangle, Spacer, Text, VStack, Widget, Z
 import { formatPercent, type CarrierData } from "../telecomApi"
 import { type desktopPalette, FG, WidgetBar, TelecomLogo, ThinDivider, type Quota } from "../theme"
 
-export type LayoutProps = { data: CarrierData; rows: Quota[]; remaining: boolean; colors: ReturnType<typeof desktopPalette> }
+export type LayoutProps = { data: CarrierData; accountLabel?: string; rows: Quota[]; remaining: boolean; colors: ReturnType<typeof desktopPalette> }
 
-function Brand({ data }: { data: CarrierData }) {
+function Brand({ accountLabel }: { accountLabel?: string }) {
   return (
     <HStack spacing={6} frame={{ maxWidth: "infinity" }}>
       <TelecomLogo size={19} />
       <Text font={13} fontWeight="semibold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.7}>
-        {data.mobileMasked || "中国电信"}
+        {accountLabel || "中国电信"}
       </Text>
       <Spacer minLength={3} />
     </HStack>
   )
 }
 
-export function MediumLayout({ data, rows, remaining, colors }: LayoutProps) {
+export function MediumLayout({ data, accountLabel, rows, remaining, colors }: LayoutProps) {
   const compact = (Widget.displaySize?.width ?? 330) < 320
   return (
     <VStack spacing={compact ? 3 : 5} padding={{ horizontal: compact ? 12 : 16, vertical: compact ? 9 : 11 }}
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-      <Brand data={data} />
+      <Brand accountLabel={accountLabel} />
       <HStack spacing={compact ? 11 : 16} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <VStack alignment="leading" spacing={6} frame={{ width: compact ? 91 : 104, alignment: "leading" }}>
           <Text font={12} foregroundStyle={colors.detail}>{data.fee.isArrear ? "账户余额" : "剩余话费"}</Text>
@@ -51,11 +51,11 @@ export function MediumLayout({ data, rows, remaining, colors }: LayoutProps) {
   )
 }
 
-function FeePanel({ data, wide, colors }: LayoutProps & { wide: boolean }) {
+function FeePanel({ data, accountLabel, wide, colors }: LayoutProps & { wide: boolean }) {
   return (
     <VStack alignment="leading" spacing={5} padding={{ horizontal: 18, vertical: 14 }}
       frame={wide ? { minWidth: 270, maxWidth: 270, maxHeight: "infinity" } : { maxWidth: "infinity", minHeight: 110, maxHeight: 110 }}>
-      <Brand data={data} />
+      <Brand accountLabel={accountLabel} />
       {wide ? <Spacer /> : null}
       <Text font={12} foregroundStyle={colors.detail}>{data.fee.isArrear ? "账户余额（欠费）" : "剩余话费"}</Text>
       <Text font={wide ? 40 : 32} monospacedDigit fontWeight="bold" foregroundStyle={data.fee.isArrear ? colors.arrears : colors.text}

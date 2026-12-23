@@ -84,10 +84,13 @@ async function render() {
 
     if (result.data) {
       const refreshStatus = isCacheOnly ? "仅缓存" : result.decision === "credential_unavailable" ? "请解锁" : result.stale ? "失败" : undefined
-      const tail = account.mobile.slice(-4)
-      const smallLabel = accounts.some(a => a.id !== account.id && a.mobile.endsWith(tail))
-        ? `#${accounts.indexOf(account) + 1} · ${tail}` : tail
-      Widget.present(<WidgetRoot data={result.data} ui={ui} refreshStatus={refreshStatus} smallLabel={smallLabel} />, {
+      let accountLabel = account.name.trim()
+      if (!accountLabel && Widget.family === "systemSmall") {
+        const tail = account.mobile.slice(-4)
+        accountLabel = accounts.some(a => a.id !== account.id && a.mobile.endsWith(tail))
+          ? `#${accounts.indexOf(account) + 1} · ${tail}` : tail
+      }
+      Widget.present(<WidgetRoot data={result.data} ui={ui} refreshStatus={refreshStatus} accountLabel={accountLabel} />, {
         reloadPolicy: buildReloadPolicy(nextMinutes),
       })
       return

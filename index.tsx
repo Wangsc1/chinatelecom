@@ -867,10 +867,11 @@ function SettingsView() {
     try {
       if (typeof Widget !== "undefined" && typeof Widget.preview === "function") {
         const options: Record<string, string> = {}
-        accounts.forEach((account, i) => { options[`${i + 1} · ${maskMobile(account.mobile)}`] = String(i + 1) })
+        const titles = accounts.map((account, i) => `${i + 1} · ${account.name.trim() || maskMobile(account.mobile)}`)
+        titles.forEach((title, i) => { options[title] = String(i + 1) })
         await Widget.preview({
           family,
-          parameters: selected ? { options, default: `${position + 1} · ${maskMobile(selected.mobile)}` } : undefined,
+          parameters: selected ? { options, default: titles[position] } : undefined,
         })
         return
       }

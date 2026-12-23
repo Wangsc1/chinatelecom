@@ -58,12 +58,13 @@ export function WidgetStatusCard(props: {
   )
 }
 
-export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshStatus?: string; smallLabel?: string }) {
+export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshStatus?: string; accountLabel?: string }) {
   const { data, ui } = props
   const { showRemainRatio } = ui
 
   const rows = quotas(data, showRemainRatio)
   const family = String(Widget.family ?? "")
+  const accountLabel = props.accountLabel || (family === "systemSmall" ? data.mobileMasked?.slice(-4) : data.mobileMasked)
   const flow = rows[0].value
   const voice = rows[rows.length - 1].value
   const mode = showRemainRatio ? "剩余" : "已用"
@@ -90,7 +91,7 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshSt
       <VStack alignment="leading" spacing={2}>
         <HStack spacing={3}>
           <Text font={12} fontWeight="semibold" monospacedDigit lineLimit={1} minScaleFactor={0.65}>
-            {data.mobileMasked || "电信"}
+            {accountLabel || "电信"}
           </Text>
           <Spacer minLength={1} />
           <Text font={12} fontWeight="bold" monospacedDigit lineLimit={1} minScaleFactor={0.6} widgetAccentable>
@@ -108,12 +109,12 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshSt
   }
 
   const colors = desktopPalette()
-  const propsForSize = { data, rows, remaining: showRemainRatio, colors }
+  const propsForSize = { data, rows, remaining: showRemainRatio, colors, accountLabel }
   const large = family === "systemLarge" || family === "systemExtraLarge"
   return (
     <ZStack alignment="bottomTrailing" frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
       <VStack spacing={0} padding={{ bottom: 14 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        {family === "systemSmall" ? <SmallLayout {...propsForSize} smallLabel={props.smallLabel} />
+        {family === "systemSmall" ? <SmallLayout {...propsForSize} />
           : large ? <LargeLayout {...propsForSize} wide={family === "systemExtraLarge"} />
           : <MediumLayout {...propsForSize} />}
       </VStack>
