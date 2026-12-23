@@ -946,6 +946,12 @@ test('添加及编辑页主按钮独立占满整行，验证中禁用，失败�
     const page = dest(render(), 0)
     const form = render(page)
     const sections = collect(form, 'Section')
+    assert.equal(collect(form, 'BlueHeader').length, n ? 0 : 1)
+    if (n) {
+      assert.equal(sections[0].header.props.children, '登录凭据')
+      assert.deepEqual(collect(sections[0].children, 'LabeledInputRow').map(row => row.label),
+        ['手机号码', '服务密码', '备注名称', '设备 ID'])
+    }
     const saveSection = sections.find(s => button(s.children, '保存并测试连接'))
     assert.equal(collect(saveSection.children, 'Button').length, 1)
     assert.equal(!!button(form, '删除此账号'), n === 1)
