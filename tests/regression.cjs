@@ -953,6 +953,18 @@ test('看板遵守缓存策略，关闭缓存仍可见本轮结果，清理后�
   }
 })
 
+function checkDesktopGradient(bg, width, height) {
+  for (const [style, start, end] of [[bg.light, '#E7F5FF', '#9CB9D8'], [bg.dark, '#244A6E', '#071623']]) {
+    assert.deepEqual(style.gradient, [{color:start, location:0}, {color:end, location:1}])
+    const dx = (style.endPoint.x - style.startPoint.x) * width
+    const dy = (style.endPoint.y - style.startPoint.y) * height
+    assert(dx > 0 && Math.abs(dx - dy) < 1e-8)
+    const at = (x, y) => ((x - style.startPoint.x * width) * dx + (y - style.startPoint.y * height) * dy) / (dx*dx + dy*dy)
+    assert(Math.abs(at(0,0)) < 1e-8)
+    assert(Math.abs(at(width,height) - 1) < 1e-8)
+  }
+}
+
 test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取舍', async t => {
   const a = reset()
   impl = () => good()
@@ -1001,7 +1013,7 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       assert.deepEqual(accountBg.light.gradient.map(s => s.color), ['#102C66','#195FD0'])
       assert.deepEqual(accountBg.dark.gradient.map(s => s.color), ['#101D39','#1B427C'])
       const bg = node.props.widgetBackground
-      assert.deepEqual(bg, {light:'#FFFFFF', dark:'#242424'})
+      checkDesktopGradient(bg, width, height)
       assert.equal(node.props.alignment, 'bottomTrailing')
       const [content, footer] = node.props.children
       const source = collect(load('theme').AccountBackdrop(), 'SVG')[0].code
@@ -1385,7 +1397,7 @@ function footer() {
   return child.type(child.props)
 }
 
-test('从 Widget.present 确认桌面纯色背景、无水印、尾部刷新绑定当前账号', async t => {
+test('从 Widget.present 确认桌面 G19/G37 渐变背景、无水印、尾部刷新绑定当前账号', async t => {
   const a = reset()
   seed(a)
   t.after(() => { delete Widget.displaySize })
@@ -1395,7 +1407,7 @@ test('从 Widget.present 确认桌面纯色背景、无水印、尾部刷新绑�
     Widget.displaySize = {width,height}
     await widget()
     const root = JSON.parse(JSON.stringify(view.el.type(view.el.props)))
-    assert.deepEqual(root.props.widgetBackground, {light:'#FFFFFF', dark:'#242424'})
+    checkDesktopGradient(root.props.widgetBackground, width, height)
     assert.equal(root.props.children.length, 2)
     assert.equal(root.props.children[0].type, 'VStack')
     assert.equal(footer().props.intent.accountId, a.id)

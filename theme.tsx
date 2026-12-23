@@ -94,12 +94,26 @@ const accountBackground = {
   dark: accountGradient("#101D39", "#1B427C"),
 }
 
-const desktopBackground = C("#FFFFFF", "#242424")
+function desktopBackground() {
+  // 色卡沿 45° 方向渐变；按显示尺寸换算端点，避免横向组件把斜率拉平。
+  const { width, height } = Widget.displaySize ?? { width: 1, height: 1 }
+  const span = (width + height) / 4
+  const x = width > 0 && height > 0 ? span / width : 0.5
+  const y = width > 0 && height > 0 ? span / height : 0.5
+  const gradient = (start: string, end: string) => ({
+    gradient: [{ color: start, location: 0 }, { color: end, location: 1 }],
+    startPoint: { x: 0.5 - x, y: 0.5 - y }, endPoint: { x: 0.5 + x, y: 0.5 + y },
+  })
+  return {
+    light: gradient("#E7F5FF", "#9CB9D8"),
+    dark: gradient("#244A6E", "#071623"),
+  }
+}
 
 export function desktopPalette() {
   const transparent = Widget.isTransparentMode || Widget.isBlurMode || Widget.isTransparentBackground
   return {
-    background: transparent ? undefined : desktopBackground,
+    background: transparent ? undefined : desktopBackground(),
     text: FG, detail: SUB, warning: ORANGE, arrears: RED,
     badge: BLUE, badgeFill: PILL_BG,
     time: C("#60737D", "#A7BAC3"), divider: C(DIVIDER.light, "#404040"),
