@@ -3,6 +3,7 @@
 import {
   Button,
   Capsule,
+  DragGesture,
   Form,
   HStack,
   Image,
@@ -12,7 +13,6 @@ import {
   Picker,
   RoundedRectangle,
   Script,
-  ScrollView,
   Section,
   SecureField,
   Spacer,
@@ -22,7 +22,6 @@ import {
   VStack,
   Widget,
   ZStack,
-  useColorScheme,
   useEffect,
   useRef,
   useState,
@@ -704,9 +703,6 @@ function SettingsView() {
 
   const [selectedId, setSelectedId] = useState("")
   const [readings, setReadings] = useState<Record<string, Reading>>({})
-  const [appearance, setAppearance] = useState<"light" | "dark" | undefined>(undefined)
-  const system = useColorScheme()
-  const dark = (appearance ?? system) === "dark"
   const generation = useRef(0)
   const selected = accounts.find((a) => a.id === selectedId) ?? accounts[0]
   const position = accounts.indexOf(selected)
@@ -714,6 +710,22 @@ function SettingsView() {
   const direct = selected && readings[selected.id]
   const reading = snapshot && (!direct || (direct.data && (snapshot.data.updatedAt ?? 0) > (direct.data.updatedAt ?? 0)))
     ? { ...snapshot, fromCache: true } : direct || null
+
+  function accountSwipe() {
+    if (accounts.length < 2) return {}
+    const options = { minDistance: 12, coordinateSpace: "global" as const }
+    function onEnded({ translation }: { translation: { width: number; height: number } }) {
+      const { width, height } = translation
+      if (Math.abs(width) < 20 || Math.abs(width) < Math.abs(height) * 1.5) return
+      const next = accounts[position + (width < 0 ? 1 : -1)]
+      if (next) setSelectedId(next.id)
+    }
+    // 与表单滚动同时识别，只有松手时横向位移足够才切换一次。
+    if (typeof DragGesture === "function") {
+      return { simultaneousGesture: DragGesture(options).onEnded(onEnded) }
+    }
+    return { onDragGesture: { ...options, onEnded } }
+  }
 
   function syncAccounts() {
     const next = loadTelecomAccounts()
@@ -826,46 +838,33 @@ function SettingsView() {
         ? "仅缓存"
         : `自动 · ${formatDuration(computeEffectiveTtlMinutes(settings.cache, settings.refreshInterval))}`
 
+  const accountHeader = (
+    <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
+      <Text font={13} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.8}>
+        {`${accounts.length} 个电信账号  ·  v${scriptVersion}`}
+      </Text>
+      <Spacer />
+      {selected ? (
+        <NavigationLink destination={<AccountEditPage onChanged={syncAccounts} />}>
+          <Image systemName="plus" font={17} foregroundStyle={BLUE} frame={{ width: 36, height: 36 }} background={<Capsule fill={WIDGET_BG} />} />
+        </NavigationLink>
+      ) : null}
+    </HStack>
+  )
+
   return (
-    <NavigationStack preferredColorScheme={appearance}>
+    <NavigationStack>
       <Form navigationTitle="中国电信" navigationBarTitleDisplayMode="inline"
         toolbar={{
           cancellationAction: <Button title="完成" systemImage="xmark" action={dismiss} />,
           primaryAction: (
-            <HStack spacing={14}>
-              <Button action={() => setAppearance(dark ? "light" : "dark")}>
-                <Image systemName={dark ? "sun.max" : "moon"} />
-              </Button>
-              <Button title={busy ? "刷新中…" : "刷新"} systemImage="arrow.clockwise" disabled={busy} action={() => void refreshNow()} />
-            </HStack>
+            <Button title={busy ? "刷新中…" : "刷新"} systemImage="arrow.clockwise" disabled={busy} action={() => void refreshNow()} />
           ),
         }}
       >
         {selected ? (
-          <Section header={
-            <HStack spacing={8}>
-              <ScrollView axes="horizontal" scrollIndicator="hidden">
-                <HStack spacing={7}>
-                  {accounts.map((acc, idx) => (
-                    <Button key={acc.id} buttonStyle="plain" action={() => setSelectedId(acc.id)}>
-                      <HStack spacing={5} padding={{ horizontal: 13, vertical: 9 }} foregroundStyle={selected.id === acc.id ? WIDGET_BG : FG}
-                        background={<Capsule fill={selected.id === acc.id ? FG : WIDGET_BG} />}>
-                        <Image systemName="simcard" font={13} />
-                        <Text font={13} lineLimit={1} frame={{ maxWidth: 130 }}>{acc.name || `卡 ${idx + 1} · ${acc.mobile.slice(-4)}`}</Text>
-                      </HStack>
-                    </Button>
-                  ))}
-                </HStack>
-              </ScrollView>
-              <NavigationLink destination={<AccountEditPage onChanged={syncAccounts} />}>
-                <Image systemName="plus" font={17} foregroundStyle={BLUE} frame={{ width: 36, height: 36 }} background={<Capsule fill={WIDGET_BG} />} />
-              </NavigationLink>
-            </HStack>
-          }>
-            <HStack key={selected.id} listRowBackground={<Tide />} listRowSeparator="hidden"
-              trailingSwipeActions={{ allowsFullSwipe: false, actions: [
-                <Button title="删除" role="destructive" disabled={busy} action={() => void confirmDelete(selected, () => !busy, syncAccounts)} />,
-              ] }}>
+          <Section header={accountHeader}>
+            <HStack key={selected.id} listRowBackground={<Tide />} listRowSeparator="hidden" contentShape="rect" {...accountSwipe()}>
               <NavigationLink destination={<AccountEditPage key={selected.id} account={selected} onChanged={syncAccounts} />}>
                 <VStack alignment="leading" spacing={7} padding={{ vertical: 6 }} foregroundStyle="white">
                   <HStack spacing={7}>
@@ -881,11 +880,13 @@ function SettingsView() {
                 </VStack>
               </NavigationLink>
             </HStack>
-            <UsagePanel reading={reading} remaining={settings.showRemainRatio} localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"}
-              onToggle={() => patchUi({ showRemainRatio: !settings.showRemainRatio })} />
+            <VStack frame={{ maxWidth: "infinity", alignment: "leading" }} contentShape="rect" {...accountSwipe()}>
+              <UsagePanel reading={reading} remaining={settings.showRemainRatio} localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"}
+                onToggle={() => patchUi({ showRemainRatio: !settings.showRemainRatio })} />
+            </VStack>
           </Section>
         ) : (
-          <Section>
+          <Section header={accountHeader}>
             <BlueHeader title="中国电信" detail="添加账号后即可查看话费、流量和语音余量" />
             <NavigationLink destination={<AccountEditPage onChanged={syncAccounts} />}>
               <SettingIconRow icon="plus.circle.fill" title="添加电信账号" fgColor={BLUE} bgColor={ICON_BG.blue} />
@@ -921,7 +922,7 @@ function SettingsView() {
             </Button>
           </HStack>
         </Section>
-        <Section footer={<Text>{`${accounts.length} 个电信账号  ·  v${scriptVersion}`}</Text>}>
+        <Section>
           <NavigationLink destination={<AdvancedSettingsPage onChanged={(next) => { setSettings(next); syncAccounts() }} />}>
             <SettingIconRow icon="slider.horizontal.3" title="缓存与高级" trailing={cacheSummary} fgColor={GREEN} bgColor={ICON_BG.green} />
           </NavigationLink>

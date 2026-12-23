@@ -122,7 +122,7 @@ const S = new Proxy({
     },
     exit() {}
   },
-  useColorScheme: () => 'light',
+  DragGesture: options => ({onEnded: handler => ({...options, onEnded: handler})}),
   useRef: x => ({
     current: x
   }),
@@ -329,15 +329,15 @@ test('首页、版本、刷新档位和七种布局', async () => {
     }
   }
 })
-test('三个破坏性入口只有明确确认才执行', async () => {
-  for (const entry of ['swipe', 'edit', 'reset'])
+test('首页不再滑动删除，编辑页删除与重置只有明确确认才执行', async () => {
+  for (const entry of ['edit', 'reset'])
     for (const response of [false, 'throw', undefined, true]) {
       const a = reset();
       seed(a);
       dialog = response;
       const home = render();
-      const action = entry === 'swipe' ? collect(home, 'HStack').find(p => p.trailingSwipeActions)
-        .trailingSwipeActions.actions[0].props.action : entry === 'edit' ? button(render(dest(home, 0)),
+      assert(!collect(home, 'HStack').some(p => p.trailingSwipeActions))
+      const action = entry === 'edit' ? button(render(dest(home, 0)),
           '删除此账号').action : button(render(dest(home, -1)), '重置缓存与登录态').action;
       await action();
       await flush();
@@ -758,6 +758,59 @@ test('重命名和备用槽写入都失败时仍能读取上一次有效文件',
   }
 })
 
+function swipe(home, row, width, height) {
+  const props = collect(home, 'Section')[0].children[row].props
+  const drag = props.simultaneousGesture ?? props.onDragGesture
+  assert.equal(drag.coordinateSpace, 'global')
+  drag.onEnded({ translation: { width, height } })
+}
+
+test('看板顶部仅显示动态数量、版本和添加入口；零个或单个账号不绑定滑动', () => {
+  for (const n of [0, 1, 2, 5]) {
+    reset(n)
+    const home = render(), sections = collect(home, 'Section'), top = sections[0].header
+    assert.equal(collect(top, 'Text')[0].children, `${n} 个电信账号  ·  v${cfg.APP_VERSION}`)
+    assert.equal(collect(top, 'ScrollView').length, 0)
+    assert.equal(collect(top, 'Button').length, 0)
+    assert.equal(collect(top, 'NavigationLink').length, n ? 1 : 0)
+    assert.equal(sections.at(-1).footer, undefined)
+    if (!n) assert.equal(dest(home, 0).props.account, undefined)
+    for (const row of sections[0].children) {
+      assert.equal(!!row.props.simultaneousGesture, n > 1)
+      assert(!row.props.trailingSwipeActions && !row.props.onDragGesture)
+    }
+  }
+})
+
+test('两种手势接口：蓝卡与余量均可滑动；边界、纵向、斜向和短拖不切号，不删除或联网', t => {
+  const gesture = S.DragGesture
+  t.after(() => { S.DragGesture = gesture })
+  for (const binding of [gesture, undefined]) {
+    S.DragGesture = binding
+    reset(3)
+    dialog = true
+    let home = render()
+    function move(row, dx, dy, expected) {
+      swipe(home, row, dx, dy)
+      home = render(screen, false)
+      assert.equal(dest(home, 0).props.account.id, 'id' + expected)
+      assert.equal(collect(collect(home, 'Section')[1].header, 'Button')[0].title, `参数 ${expected}`)
+    }
+    move(0, 50, 0, 1)
+    move(0, -19, 0, 1)
+    move(1, -60, 95, 1)
+    move(1, -60, 48, 1)
+    move(1, -20, 3, 2)
+    move(0, -220, 4, 3)
+    move(0, -45, 0, 3)
+    move(1, 50, 10, 2)
+    move(0, 60, 1, 1)
+    assert.equal(cfg.loadTelecomAccounts().length, 3)
+    assert.equal(calls.length, 0)
+    assert.equal(reloads, 0)
+  }
+})
+
 test('看板切换双账号、切换用量口径与间隔，七种预览默认选中当前号码', async t => {
   reset(2)
   const [first, second] = cfg.loadTelecomAccounts()
@@ -778,7 +831,7 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   const header = collect(page, 'Section')[0].header
   assert.equal(dest(header, 0).props.account, undefined)
   assert.equal(dest(page, 0).props.account.id, first.id)
-  collect(header, 'Button')[1].action()
+  swipe(page, 0, -60, 4)
   redraw()
   assert.equal(dest(page, 0).props.account.id, second.id)
   const text = JSON.stringify(expand(page))
@@ -786,7 +839,7 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.match(text, /3 GB/)
   assert.doesNotMatch(text, /定向|¥34.00|10000000002|dummy/)
   const panel = collect(page, 'UsagePanel')[0]
-  assert.deepEqual(collect(collect(page, 'Section')[0].children[1].type(panel), 'LinearBar').map(x => x.ratio), [0.75, 0.8])
+  assert.deepEqual(collect(collect(page, 'Section')[0].children[1].props.children.type(panel), 'LinearBar').map(x => x.ratio), [0.75, 0.8])
   panel.onToggle()
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
@@ -797,9 +850,8 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 120)
   assert.equal(calls.length, 2)
   const top = collect(page, 'Form')[0].toolbar.primaryAction
-  collect(top, 'Button')[0].action()
-  redraw()
-  assert.equal(page.props.preferredColorScheme, 'dark')
+  assert.deepEqual(collect(top, 'Button').map(b => b.systemImage), ['arrow.clockwise'])
+  assert.equal(page.props.preferredColorScheme, undefined)
   const previews = []
   Widget.preview = async opts => previews.push(opts)
   t.after(() => { delete Widget.preview; delete Dialog.actionSheet })
