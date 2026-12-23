@@ -104,8 +104,8 @@ const TELECOM_PATH_1 =
 const TELECOM_PATH_2 =
   "M 1436.2288,568 C 1436.2288,568 1229.2288,739 899.22877,822 C 899.22877,822 568.22877,904 305.22877,850 C 305.22877,850 42.228768,794 3.2287685,633 C 3.2287685,633 -29.771232,499 115.22877,351 C 115.22877,351 258.22877,204 515.22877,106 L 532.22877,172 C 532.22877,172 382.22877,236 299.22877,317 C 299.22877,317 214.22877,402 233.22877,475 C 233.22877,475 258.22877,568 434.22877,596 C 434.22877,596 609.22877,623 836.22877,567 C 836.22877,567 1061.2288,511 1205.2288,404 C 1205.2288,404 1347.2288,296 1323.2288,202 C 1323.2288,202 1303.2288,121 1159.2288,86 L 1137.2288,0 C 1137.2288,0 1324.2288,7 1448.2288,69 C 1448.2288,69 1575.2288,131 1601.2288,236 C 1601.2288,236 1642.2288,396 1436.2288,568"
 
-function buildOfficialTelecomSvg(color: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-80 -100 1760 1760"><path fill="${color}" d="${TELECOM_PATH_1}"/><path fill="${color}" d="${TELECOM_PATH_2}"/></svg>`
+function buildOfficialTelecomSvg(color: string, size = 128): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-80 -100 1760 1760"><path fill="${color}" d="${TELECOM_PATH_1}"/><path fill="${color}" d="${TELECOM_PATH_2}"/></svg>`
 }
 
 const TELECOM_SVG = {
@@ -116,6 +116,30 @@ const TELECOM_SVG = {
 export function TelecomLogo(props: { size?: number; white?: boolean }) {
   const size = props.size ?? 16
   return <SVG code={props.white ? buildOfficialTelecomSvg("#FFFFFF") : TELECOM_SVG} resizable frame={{ width: size, height: size }} />
+}
+
+function accountGradient(start: string, end: string) {
+  return {
+    gradient: [{ color: start, location: 0 }, { color: end, location: 1 }],
+    startPoint: { x: 0, y: 0 }, endPoint: { x: 1, y: 0.6 },
+  }
+}
+
+const accountBackground = {
+  light: accountGradient("#102C66", "#195FD0"),
+  dark: accountGradient("#101D39", "#1B427C"),
+}
+
+const accountMark = buildOfficialTelecomSvg("#FFFFFF", 384)
+
+export function AccountBackdrop() {
+  return (
+    <ZStack alignment="trailing" clipped>
+      <Rectangle fill={accountBackground} />
+      <SVG code={accountMark} resizable opacity={0.19}
+        frame={{ width: 122, height: 122 }} padding={{ trailing: 12 }} />
+    </ZStack>
+  )
 }
 
 export function ThinDivider() {

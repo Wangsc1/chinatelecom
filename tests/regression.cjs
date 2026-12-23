@@ -763,8 +763,13 @@ test('重命名和备用槽写入都失败时仍能读取上一次有效文件',
   }
 })
 
+function accountCard(home) {
+  const row = collect(home, 'Section')[0].children
+  return collect(row, 'NavigationLink')[0].children
+}
+
 function swipe(home, row, width, height) {
-  const props = collect(home, 'Section')[0].children[row].props
+  const props = accountCard(home).props.children[row].props
   const drag = props.simultaneousGesture ?? props.onDragGesture
   assert.equal(drag.coordinateSpace, 'global')
   drag.onEnded({ translation: { width, height } })
@@ -781,7 +786,7 @@ test('看板顶部仅显示动态数量、版本和添加入口；零个或单�
     assert.equal(sections.at(-1).footer, undefined)
     assert.equal(sections[1].header.props.children, '桌面小组件')
     if (!n) assert.equal(dest(home, 0).props.account, undefined)
-    for (const row of sections[0].children) {
+    for (const row of n ? accountCard(home).props.children : sections[0].children) {
       assert.equal(!!row.props.simultaneousGesture, n > 1)
       assert(!row.props.trailingSwipeActions && !row.props.onDragGesture)
     }
@@ -1072,4 +1077,46 @@ test('AI 用量色阶：剩余比例临界值、耗尽、缺项与显示方式�
   }
   const empty = {unavailable:true,total:0,used:0}
   assert.deepEqual(quotas({flow:empty,voice:empty},true).map(row => row.ratio), [null,null])
+})
+
+test('电信水印卡只有一个整卡编辑入口，空快照、话费及套餐区域均属于当前账号', async () => {
+  reset(2)
+  impl = () => good()
+  let page = render()
+  function check(id) {
+    const row = collect(page, 'Section')[0].children
+    assert.equal(row.props.listRowInsets, 0)
+    const links = collect(row, 'NavigationLink')
+    assert.equal(links.length, 1)
+    assert.equal(links[0].destination.props.account.id, id)
+    const card = accountCard(page)
+    assert.equal(card.props.contentShape, 'rect')
+    assert.equal(card.props.frame.maxWidth, 'infinity')
+    assert.equal(card.props.spacing, 0)
+    assert(!collect(card, 'Image').some(image => image.systemName === 'pencil'))
+    const [fee, usage] = card.props.children
+    assert.equal(collect(usage, 'UsagePanel').length, 1)
+    assert.equal(collect(card, 'Button').length, 0)
+    const background = fee.props.background.type()
+    const mark = collect(background, 'SVG')[0]
+    const source = load('theme').TelecomLogo({white:true}).props.code
+    assert.equal(mark.code.slice(mark.code.indexOf('viewBox')), source.slice(source.indexOf('viewBox')))
+    assert(mark.opacity > 0 && mark.opacity < 0.3)
+    assert.equal(mark.frame.width, mark.frame.height)
+    const editing = links[0].destination
+    assert.equal(editing.type.name, 'AccountEditPage')
+    return JSON.stringify(expand(card))
+  }
+  assert.match(check('id1'), /暂无快照/)
+  button(page, '立即刷新').action()
+  await flush()
+  page = render(screen, false)
+  assert.match(check('id1'), /通用流量/)
+  swipe(page, 1, -60, 2)
+  page = render(screen, false)
+  assert.match(check('id2'), /0002/)
+  swipe(page, 0, 60, 2)
+  page = render(screen, false)
+  assert.match(check('id1'), /0001/)
+  assert.equal(calls.length, 2)
 })
