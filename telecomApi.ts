@@ -645,31 +645,39 @@ function isNumeric(value: unknown): boolean {
     Number.isFinite(Number(value))
 }
 
-function quantity(value: unknown): number {
-  const text = String(value ?? "").trim()
-  if (!/^\d+(?:\.\d+)?$/.test(text) || !Number.isFinite(Number(text))) {
-    throw new Error("套餐数值不完整，未覆盖原有快照")
-  }
-  return Number(text)
+function quantity(value: unknown): number | undefined {
+  if (typeof value !== "number" && typeof value !== "string") return undefined
+  const text = String(value).trim()
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) return undefined
+  const amount = Number(text.replace(/,/g, ""))
+  return Number.isFinite(amount) ? amount : undefined
 }
 
-function parseFlowStrToMB(value: unknown): number {
-  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(KB|MB|GB|TB)?$/i.exec(String(value ?? "").trim())
-  if (!match) throw new Error("流量明细格式异常，未覆盖原有快照")
-  const amount = quantity(match[1].replace(/,/g, "") + (match[2] || ""))
-  const unit = match[3]?.toUpperCase()
-  if (!unit && amount !== 0) throw new Error("流量明细缺少单位，未覆盖原有快照")
-  return amount * (unit === "TB" ? 1048576 : unit === "GB" ? 1024 : unit === "KB" ? 1 / 1024 : 1)
+function parseFlowStrToMB(value: unknown): number | undefined {
+  const match = /^([\d,.]+)\s*(KB|MB|GB|TB)?$/i.exec(String(value ?? "").trim())
+  if (!match) return undefined
+  const amount = quantity(match[1])
+  const unit = match[2]?.toUpperCase()
+  if (amount == null || (!unit && amount !== 0)) return undefined
+  const mb = amount * (unit === "TB" ? 1048576 : unit === "GB" ? 1024 : unit === "KB" ? 1 / 1024 : 1)
+  return Number.isFinite(mb) ? mb : undefined
 }
 
+// 余额可独立展示；只有足够的有效字段才能推算已用和总量。
 function quotaValues(balance: unknown, used: unknown, total: unknown, divisor = 1) {
-  const t = total == null ? undefined : quantity(total) / divisor
-  const u = used == null ? undefined : quantity(used) / divisor
-  const left = balance == null && t != null && u != null ? Math.max(0, t - u) : quantity(balance) / divisor
-  if (t != null && (left > t || (u != null && Math.abs(Math.max(0, t - u) - left) > 1e-6))) {
-    throw new Error("套餐总量与明细不一致，未覆盖原有快照")
+  const left = quantity(balance)
+  const u = quantity(used)
+  const t = quantity(total)
+  if (left == null) {
+    const missing = balance == null || (typeof balance === "string" && ["", "--", "—"].includes(balance.trim()))
+    if (!missing || t == null || u == null || t < u) return null
+    return { left: (t - u) / divisor, used: u / divisor }
   }
-  return { left, used: u ?? (t == null ? undefined : t - left), total: t }
+  if (t != null && (left > t || (u != null && Math.abs(t - u - left) > 1e-6))) {
+    return { left: left / divisor, used: undefined }
+  }
+  const knownUsed = u ?? (t == null ? undefined : t - left)
+  return { left: left / divisor, used: knownUsed == null || !Number.isFinite(left + knownUsed) ? undefined : knownUsed / divisor }
 }
 
 export function convertToCarrierData(raw: any, mobile?: string, updatedAt = Date.now(), accountId?: string): CarrierData {
@@ -693,8 +701,8 @@ export function convertToCarrierData(raw: any, mobile?: string, updatedAt = Date
   function flowMetric(directional: boolean): FlowMetric {
     const summary = directional ? info.specialAmount : info.commonFlow
     let left = 0, used = 0, known = true, found = false
-    if (summary != null) {
-      const values = quotaValues(summary.balance, summary.used, summary.total, 1024)
+    const values = summary == null ? null : quotaValues(summary.balance, summary.used, summary.total, 1024)
+    if (values) {
       left = values.left
       used = values.used ?? 0
       known = values.used != null
@@ -704,15 +712,24 @@ export function convertToCarrierData(raw: any, mobile?: string, updatedAt = Date
         const title = String(item?.title || "")
         const special = /专用|定向|专属/.test(title)
         if (special !== directional || (!special && !/通用|全国|国内/.test(title))) continue
-        left += parseFlowStrToMB(item.rightTitleHh)
-        if (item.leftTitleHh == null || item.leftTitleHh === "") known = false
-        else used += parseFlowStrToMB(item.leftTitleHh)
+        const remaining = parseFlowStrToMB(item.rightTitleHh)
+        // 同类明细缺了一项就不能把部分合计当成全部余量。
+        if (remaining == null) {
+          found = false
+          break
+        }
+        left += remaining
+        const consumed = parseFlowStrToMB(item.leftTitleHh)
+        if (consumed == null) known = false
+        else used += consumed
         found = true
       }
     }
-    if (!Number.isFinite(left + used)) throw new Error("流量数据异常")
+    if (!found || !Number.isFinite(left + used)) {
+      return { title: directional ? "定向流量" : "通用流量", unavailable: true, balance: "—", unit: "MB", used: 0, total: 0 }
+    }
     return {
-      title: directional ? "定向流量" : "通用流量", unavailable: !found,
+      title: directional ? "定向流量" : "通用流量", unavailable: false,
       ...formatFlowMB(left), used: known ? used : 0, total: known ? left + used : 0,
       remainingOnly: known ? undefined : left,
     }
@@ -731,8 +748,8 @@ export function convertToCarrierData(raw: any, mobile?: string, updatedAt = Date
     flow,
     otherFlow: directional.unavailable ? undefined : directional,
     voice: {
-      unavailable: !voice, title: "剩余语音", balance: (voice?.left ?? 0).toFixed(0), unit: "分钟",
-      used: voice?.used ?? 0, total: voice?.total ?? (voice?.used == null ? 0 : voice.left + voice.used),
+      unavailable: !voice, title: "剩余语音", balance: voice ? voice.left.toFixed(0) : "—", unit: "分钟",
+      used: voice?.used ?? 0, total: voice?.used == null ? 0 : voice.left + voice.used,
       remainingOnly: voice?.used == null ? voice?.left : undefined,
     },
     updateTime: nowHHMM(updatedAt),

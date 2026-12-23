@@ -1598,8 +1598,14 @@ test('只给余量时不猜总数或已用；零值、分隔符和不完整明�
   const detail = value => raw({flowList:[{title:'国内通用流量',leftTitleHh:'2 GB',rightTitleHh:value}]})
   assert.equal(quotas(api.convertToCarrierData(detail('1,024 MB')),true)[0].value,'1 GB')
   assert.equal(quotas(api.convertToCarrierData(detail('0')),true)[0].ratio,0)
-  for(const value of ['--','1,2 MB','1 XB','-1 MB','1 MB 2 KB',null]) assert.throws(()=>api.convertToCarrierData(detail(value)))
-  assert.throws(()=>api.convertToCarrierData(raw({commonFlow:{balance:-1,used:100}})))
+  for(const source of [...['--','1,2 MB','1 XB','-1 MB','1 MB 2 KB',null].map(detail),raw({commonFlow:{balance:-1,used:100}})]) {
+    const unavailable=api.convertToCarrierData(source)
+    assert.equal(unavailable.flow.unavailable,true)
+    for (const remaining of [true,false]) {
+      const row=quotas(unavailable,remaining)[0]
+      assert.equal(row.value,'—');assert.equal(row.ratio,null);assert.equal(row.total,'')
+    }
+  }
   const a=reset();impl=success;await api.loadAccountCarrierData(a)
   for(const bad of [detail('--'),raw({specialAmount:{balance:123}})]) {
     impl=()=>body(bad);const r=await api.loadAccountCarrierData(a,{forceRefresh:true})
@@ -1709,4 +1715,72 @@ test('钥匙串键存在但暂不可读时，两种旧版迁移均不能改写�
     assert.throws(()=>cfg.loadTelecomAccounts(),/Keychain/);assert.equal(key.get(id),'dummy')
     assert.equal(st.get(root).password,'legacy')
   } finally {delete Keychain.contains;Keychain.get=get}
+})
+
+test('从编辑页验证保存：空语音、定向总量占位、已用空串各自不阻断保存', async () => {
+  const { quotas } = load('theme')
+  for (const kind of ['voice', 'directional', 'common']) {
+    const a = reset(); seed(a, 2)
+    const response = {
+      balanceInfo: { indexBalanceDataInfo: { balance: 20 } },
+      voiceInfo: { voiceDataInfo: kind === 'voice' ? {} : { balance: '40', used: 10 } },
+      flowInfo: {
+        commonFlow: { balance: '1,048,576', used: kind === 'common' ? '' : '1048576' },
+        specialAmount: { balance: 2097152, total: kind === 'directional' ? '--' : 3145728 },
+      },
+    }
+    impl = h => h.code === 'userLoginNormal' ? login() : body(response)
+    const home = render(), editor = openEditor(home), form = render(editor)
+    collect(form, 'LabeledInputRow')[2].onChanged('edited')
+    await button(render(editor, false), '保存并测试连接').action()
+    assert.deepEqual(calls, ['userLoginNormal', 'qryImportantData'])
+    assert.deepEqual(home.props.path.value, [])
+    assert.equal(cfg.loadTelecomAccounts()[0].name, 'edited')
+    assert.equal(alerts.length, 0)
+    await widget()
+    assert.equal(calls.length, 2)
+    const data = view.el.props.data
+    assert.equal(data.fee.balance, '20.00')
+    assert.deepEqual(quotas(data, true).map(r => r.value), ['1 GB', '2 GB', kind === 'voice' ? '—' : '40 分钟'])
+    const row = quotas(data, false)[kind === 'voice' ? 2 : kind === 'directional' ? 1 : 0]
+    assert.equal(row.value, '—'); assert.equal(row.ratio, null)
+  }
+})
+
+test('空汇总回退同类明细，缺一条不算部分合计，矛盾总量仅显示明确的余量', () => {
+  const { quotas } = load('theme')
+  const response = {
+    balanceInfo: {indexBalanceDataInfo:{balance:0}},
+    flowInfo: {commonFlow:{}, specialAmount:{balance:'--'}, flowList:[
+      {title:'全国通用',rightTitleHh:'2 GB',leftTitleHh:'1 GB'},
+      {title:'国内定向',rightTitleHh:'3 GB',leftTitleHh:'--'},
+    ]}, voiceInfo:{voiceDataInfo:{balance:20,used:30,total:0}},
+  }
+  const rows = () => quotas(api.convertToCarrierData(response),true)
+  assert.deepEqual(rows().map(r=>r.value),['2 GB','3 GB','20 分钟'])
+  assert.deepEqual(rows().map(r=>r.ratio),[2/3,null,null])
+  response.flowInfo.flowList.push({title:'全国通用',rightTitleHh:'--'})
+  assert.deepEqual(rows().map(r=>r.value),['—','3 GB','20 分钟'])
+})
+
+test('新增与改号均可仅凭有效余额保存，不继承其他号码的余量；无效余额仍拒绝', async () => {
+  reset(0)
+  const input = {id:'',mobile:'10000000001',password:'dummy',name:'test',deviceID:''}
+  const sample = balance => body({balanceInfo:{indexBalanceDataInfo:{balance}},
+    voiceInfo:{voiceDataInfo:{balance:'--'}},flowInfo:{commonFlow:{},specialAmount:{used:' '}}})
+  impl = h => h.code === 'userLoginNormal' ? login() : sample(12)
+  await api.verifyAndSaveAccount(input,active)
+  const a = cfg.loadTelecomAccounts()[0]
+  impl = success;await api.loadAccountCarrierData(a,{forceRefresh:true})
+  const before=st.get(ck(a.id)), auth=key.get(kc(a.id))
+  impl = h => h.code === 'userLoginNormal' ? login() : sample('--')
+  const newAccount = {...a, mobile:'10000000002'}
+  await assert.rejects(api.verifyAndSaveAccount(newAccount,active),/余额数据/)
+  assert.equal(st.get(ck(a.id)),before);assert.equal(key.get(kc(a.id)),auth)
+  assert.equal(cfg.loadTelecomAccounts()[0].mobile,a.mobile)
+  impl = h => h.code === 'userLoginNormal' ? login() : sample(0)
+  await api.verifyAndSaveAccount(newAccount,active)
+  const next=st.get(ck(a.id))
+  assert.equal(next.mobile,newAccount.mobile);assert.equal(next.data.fee.balance,'0.00')
+  assert.deepEqual(load('theme').quotas(next.data,true).map(r=>r.value),['—','—'])
 })
