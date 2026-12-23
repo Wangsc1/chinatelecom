@@ -852,7 +852,7 @@ function SettingsView() {
   const accountHeader = (
     <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
       <Text font={13} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.8}>
-        {`${accounts.length} 个电信账号  ·  v${scriptVersion}`}
+        {`${accounts.length} 个电信账号${accounts.length > 1 ? "（滑动切换）" : ""}  ·  v${scriptVersion}`}
       </Text>
       <Spacer />
       {selected ? (

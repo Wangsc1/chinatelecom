@@ -807,11 +807,12 @@ function swipe(home, row, width, height) {
   drag.onEnded({ translation: { width, height } })
 }
 
-test('看板顶部仅显示动态数量、版本和添加入口；零个或单个账号不绑定滑动', () => {
+test('看板顶部仅多账号显示滑动提示；零个或单个账号不绑定滑动', () => {
   for (const n of [0, 1, 2, 5]) {
     reset(n)
     const home = render(), sections = collect(home, 'Section'), top = sections[0].header
-    assert.equal(collect(top, 'Text')[0].children, `${n} 个电信账号  ·  v${cfg.APP_VERSION}`)
+    const hint = [2, 5].includes(n) ? '（滑动切换）' : ''
+    assert.equal(collect(top, 'Text')[0].children, `${n} 个电信账号${hint}  ·  v${cfg.APP_VERSION}`)
     assert.equal(collect(top, 'ScrollView').length, 0)
     assert.equal(collect(top, 'Button').length, 0)
     assert.equal(collect(top, 'NavigationLink').length, n ? 1 : 0)
