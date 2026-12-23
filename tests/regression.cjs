@@ -974,6 +974,7 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       assert.match(text, remaining ? /1 GB/ : /0 MB/)
       if (family.startsWith('accessory')) {
         assert.equal(node.props.widgetBackground, undefined)
+        assert.equal(node.props.background, undefined)
         assert.doesNotMatch(text, /2 GB|定向/)
         assert.equal(collect(node, 'Button').length, 0)
         continue
@@ -992,10 +993,34 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       assert.equal(stamp.font, 9)
       assert.equal(stamp.children, data.updateTime)
       assert.equal(stamp.monospacedDigit, true)
-      const bg = collect(load('theme').AccountBackdrop(), 'Rectangle')[0].fill
-      assert.equal(node.props.widgetBackground, bg)
-      assert.deepEqual(bg.light.gradient.map(s => s.color), ['#102C66','#195FD0'])
-      assert.deepEqual(bg.dark.gradient.map(s => s.color), ['#101D39','#1B427C'])
+      const accountBg = collect(load('theme').AccountBackdrop(), 'Rectangle')[0].fill
+      assert.deepEqual(accountBg.light.gradient.map(s => s.color), ['#102C66','#195FD0'])
+      assert.deepEqual(accountBg.dark.gradient.map(s => s.color), ['#101D39','#1B427C'])
+      const bg = node.props.widgetBackground
+      for (const scheme of ['light','dark']) {
+        assert.deepEqual(bg[scheme].startPoint, {x:0, y:1})
+        assert.deepEqual(bg[scheme].endPoint, {x:1, y:0})
+        assert.deepEqual(bg[scheme].gradient.map(s => s.location), [0,0.54,1])
+        const distance = stops => {
+          const rgb = stop => stop.color.slice(1).match(/../g).map(s => parseInt(s,16))
+          const a = rgb(stops[0]), b = rgb(stops.at(-1))
+          return Math.hypot(...a.map((v,i) => v - b[i]))
+        }
+        assert(distance(bg[scheme].gradient) > distance(accountBg[scheme].gradient))
+      }
+      assert.notDeepEqual(bg.light, bg.dark)
+      const backdrop = node.props.background
+      const mark = backdrop.props.children({widgetRenderingMode:'fullColor',showsWidgetContainerBackground:true})
+      const logo = collect(mark, 'TelecomLogo')[0]
+      assert(logo.white && logo.size > 50 && logo.size < height)
+      const layer = mark.props.children.props
+      assert(layer.opacity > 0 && layer.opacity < 0.2)
+      assert(layer.padding.top + logo.size < height - 38)
+      assert.equal(collect(mark, 'Button').length, 0)
+      assert.equal(collect(backdrop.props.children({widgetRenderingMode:'accented'}), 'TelecomLogo').length, 0)
+      assert.equal(collect(backdrop.props.children({showsWidgetContainerBackground:false}), 'TelecomLogo').length, 0)
+      const status = renderer.WidgetStatusCard({title:'测试', message:'暂无数据'})
+      assert.equal(status.props.widgetBackground, bg)
       assert(collect(node,'Text').some(p => p.foregroundStyle === '#FFFFFF'))
       assert(!collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
       for (const mode of ['isBlurMode','isTransparentMode','isTransparentBackground']) {
@@ -1003,6 +1028,7 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
         try {
           const transparent = tree()
           assert.equal(transparent.props.widgetBackground, undefined)
+          assert.equal(transparent.props.background, undefined)
           assert(!collect(transparent,'VStack').some(v => v.background?.type.name === 'Tide'))
           assert.deepEqual(collect(collect(transparent,'Button')[0].children,'Image')[0].foregroundStyle,
             {light:'#60737D',dark:'#A7BAC3'})

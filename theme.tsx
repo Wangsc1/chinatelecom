@@ -130,11 +130,28 @@ const accountBackground = {
   dark: accountGradient("#101D39", "#1B427C"),
 }
 
+// 桌面使用完整对角线，从左下深蓝过渡到右上亮蓝；首页卡片保留原来的渐变。
+function desktopGradient(base: string, mid: string, highlight: string) {
+  return {
+    gradient: [
+      { color: base, location: 0 },
+      { color: mid, location: 0.54 },
+      { color: highlight, location: 1 },
+    ],
+    startPoint: { x: 0, y: 1 }, endPoint: { x: 1, y: 0 },
+  }
+}
+
+const desktopBackground = {
+  light: desktopGradient("#06183E", "#12449F", "#1269DC"),
+  dark: desktopGradient("#040B20", "#102757", "#1055AD"),
+}
+
 const cardInk = {
   whiteLogo: true,
-  background: accountBackground,
+  background: desktopBackground,
   text: "#FFFFFF",
-  detail: C("#E3EFFF", "#D3E5FF"),
+  detail: C("#F3F8FF", "#DDEBFF"),
   warning: "#FFDBAC",
   arrears: "#FFE0DF",
   badge: "#FFFFFF",
