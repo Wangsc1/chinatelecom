@@ -46,17 +46,17 @@ export function quotas(data: CarrierData, remaining: boolean): Quota[] {
       const flow = formatFlowMB(n)
       return `${Number(flow.balance)} ${flow.unit}`
     }
-    const knownTotal = !item.unavailable && stat.total > 0
+    const knownTotal = !item.unavailable && item.remainingOnly == null && stat.total > 0
     rows.push({
       title, icon, tint,
       progressTint: quotaTone(knownTotal ? stat.remain / stat.total : 0),
-      value: item.unavailable ? "—" : display(stat.display),
+      value: item.unavailable || (!remaining && item.remainingOnly != null) ? "—" : display(item.remainingOnly ?? stat.display),
       total: knownTotal ? display(stat.total) : "",
       ratio: knownTotal ? stat.ratio : null,
     })
   }
   add(data.flow, "通用流量", "arrow.up.arrow.down", C("#1C74FB", "#54ACFF"))
-  if (data.otherFlow && data.otherFlow.total > 0) add(data.otherFlow, "定向流量", "sparkles", INDIGO)
+  if (data.otherFlow && !data.otherFlow.unavailable) add(data.otherFlow, "定向流量", "sparkles", INDIGO)
   add(data.voice, "语音", "phone.fill", GREEN, true)
   return rows
 }

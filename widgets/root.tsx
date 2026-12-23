@@ -58,7 +58,7 @@ export function WidgetStatusCard(props: {
   )
 }
 
-export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshStatus?: string }) {
+export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshStatus?: string; smallLabel?: string }) {
   const { data, ui } = props
   const { showRemainRatio } = ui
 
@@ -113,7 +113,7 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshSt
   return (
     <ZStack alignment="bottomTrailing" frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
       <VStack spacing={0} padding={{ bottom: 14 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-        {family === "systemSmall" ? <SmallLayout {...propsForSize} />
+        {family === "systemSmall" ? <SmallLayout {...propsForSize} smallLabel={props.smallLabel} />
           : large ? <LargeLayout {...propsForSize} wide={family === "systemExtraLarge"} />
           : <MediumLayout {...propsForSize} />}
       </VStack>

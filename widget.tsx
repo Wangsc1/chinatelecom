@@ -39,7 +39,7 @@ async function render() {
             isEmpty
               ? "请打开脚本添加中国电信手机号与服务密码"
               : resolved.reason === "ambiguous"
-                ? "匹配到多个账号，请改用完整手机号码或唯一备注名"
+                ? "匹配到多个账号，请改用序号或唯一的非数字备注名"
                 : `请检查小组件参数（可填序号 1～${accounts.length}、手机号或备注名）`
           }
           isError={!isEmpty}
@@ -59,7 +59,7 @@ async function render() {
         timer = setTimeout(() => resolve(null), WIDGET_LOAD_BUDGET_MS)
       })
       result = await Promise.race([
-        loadAccountCarrierData(account, { budgetMs: WIDGET_LOAD_BUDGET_MS - 400 }),
+        loadAccountCarrierData(account, { settings, budgetMs: WIDGET_LOAD_BUDGET_MS - 400 }),
         deadline,
       ])
       if (result == null) timedOut = true
@@ -83,8 +83,11 @@ async function render() {
     }
 
     if (result.data) {
-      const refreshStatus = isCacheOnly ? "仅缓存" : result.stale ? "失败" : undefined
-      Widget.present(<WidgetRoot data={result.data} ui={ui} refreshStatus={refreshStatus} />, {
+      const refreshStatus = isCacheOnly ? "仅缓存" : result.decision === "credential_unavailable" ? "请解锁" : result.stale ? "失败" : undefined
+      const tail = account.mobile.slice(-4)
+      const smallLabel = accounts.some(a => a.id !== account.id && a.mobile.endsWith(tail))
+        ? `#${accounts.indexOf(account) + 1} · ${tail}` : tail
+      Widget.present(<WidgetRoot data={result.data} ui={ui} refreshStatus={refreshStatus} smallLabel={smallLabel} />, {
         reloadPolicy: buildReloadPolicy(nextMinutes),
       })
       return

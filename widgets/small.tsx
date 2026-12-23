@@ -3,7 +3,7 @@ import { HStack, Image, RoundedRectangle, Spacer, Text, VStack, Widget } from "s
 import { TelecomLogo, WidgetBar } from "../theme"
 import type { LayoutProps } from "./medium"
 
-export function SmallLayout({ data, rows, remaining, colors }: LayoutProps) {
+export function SmallLayout({ data, rows, remaining, colors, smallLabel }: LayoutProps & { smallLabel?: string }) {
   const compact = rows.length === 3 && (Widget.displaySize?.height ?? 155) < 155
   return (
     <VStack alignment="leading" spacing={compact ? 2 : 3} padding={{ horizontal: 13, vertical: compact ? 8 : 10 }}
@@ -11,7 +11,7 @@ export function SmallLayout({ data, rows, remaining, colors }: LayoutProps) {
       <HStack spacing={4}>
         <TelecomLogo size={compact ? 14 : 16} />
         <Text font={11} fontWeight="semibold" foregroundStyle={colors.text} lineLimit={1} minScaleFactor={0.7}>
-          {data.mobileMasked?.slice(-4) || "电信"}
+          {smallLabel || data.mobileMasked?.slice(-4) || "电信"}
         </Text>
         <Spacer minLength={1} />
         <Text font={compact ? 9 : 10} fontWeight="medium" lineLimit={1} minScaleFactor={0.75}

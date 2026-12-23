@@ -15,7 +15,8 @@ export const RefreshTelecomIntent = AppIntentManager.register({
     const deadline = started + INTENT_REFRESH_BUDGET_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const { cache } = loadChinaTelecomSettings()
+      const settings = loadChinaTelecomSettings()
+      const { cache } = settings
       // 关闭缓存时结果不能传给 Widget，直接交由时间线重新查询。
       if (!cache.enabled || cache.mode === "cache_only") return
       const targetId = (typeof params === "string" ? params : params?.accountId || "").trim()
@@ -27,14 +28,10 @@ export const RefreshTelecomIntent = AppIntentManager.register({
         timer = setTimeout(() => resolve(), remaining)
       })
       const requested = target ? [target] : accounts
-      const summary = await Promise.race([refreshAllAccounts(requested, deadline), timeout])
-      requested.forEach((account, i) => {
-        const result = summary ? summary.results[i] : undefined
-        if (!result || result.decision === "network_fail" || result.decision === "stale_fallback" ||
-            result.decision === "exception" || result.decision === "unconfigured") {
-          noteRefreshFailure(account, started, !result || !("retryable" in result) || result.retryable !== false)
-        }
-      })
+      const summary = await Promise.race([refreshAllAccounts(requested, deadline, settings), timeout])
+      if (!summary) {
+        for (const account of requested) noteRefreshFailure(account, started, true)
+      }
     } finally {
       if (timer !== undefined) clearTimeout(timer)
       await Widget.reloadAll()

@@ -13,7 +13,6 @@ import {
   NavigationLink,
   NavigationStack,
   Picker,
-  Rectangle,
   RoundedRectangle,
   Script,
   ScrollView,
@@ -53,6 +52,8 @@ import {
 import { errToString, formatDuration } from "./storage"
 import {
   dashboardSnapshot,
+  dashboardReading,
+  compareReadings,
   type LoadCarrierResult,
   clearAccountCache,
   clearAllTelecomCache,
@@ -229,12 +230,12 @@ async function confirmDelete(account: TelecomAccount, active: () => boolean, onC
       cancelLabel: "取消",
     })
     if (confirmed !== true || !active()) return false
-    removeTelecomAccount(account)
-    clearAccountCache(account.id, true)
+    removeTelecomAccount(account, () => clearAccountCache(account.id, true))
     onChanged()
     reloadWidgetsSafely()
     return true
   } catch (e) {
+    try { onChanged() } catch {}
     try { await Dialog.alert({ title: "删除未完成", message: errToString(e) }) } catch {}
     return false
   }
@@ -270,6 +271,11 @@ function AccountEditPage(props: {
   const [showPwd, setShowPwd] = useState<boolean>(false)
   const [saving, setSaving] = useState<boolean>(false)
   const [err, setErr] = useState<string>("")
+  const submitting = useRef(false)
+  const locked = saving || !!props.account?.deleting
+  const edit = (setter: (value: string) => void) => (value: string) => {
+    if (!locked && !submitting.current) setter(value)
+  }
 
   useEffect(() => {
     aliveRef.current = true
@@ -279,7 +285,7 @@ function AccountEditPage(props: {
   }, [])
 
   async function handleSave() {
-    if (saving) return
+    if (locked || submitting.current) return
     const m = sanitizeMobile(mobile)
     const p = password.trim()
     const n = name.trim()
@@ -301,6 +307,7 @@ function AccountEditPage(props: {
       return
     }
 
+    submitting.current = true
     setSaving(true)
     setErr("")
     try {
@@ -324,12 +331,13 @@ function AccountEditPage(props: {
     } catch (e) {
       if (aliveRef.current) setErr(errToString(e))
     } finally {
+      submitting.current = false
       if (aliveRef.current) setSaving(false)
     }
   }
 
   async function handleDelete() {
-    if (!props.account || saving) return
+    if (!props.account || saving || submitting.current) return
     const deleted = await confirmDelete(props.account, () => aliveRef.current, props.onChanged)
     if (deleted && aliveRef.current) closeEditor()
   }
@@ -337,6 +345,7 @@ function AccountEditPage(props: {
   return (
     <Form navigationTitle={isEdit ? "编辑电信账号" : "添加电信账号"} navigationBarTitleDisplayMode="inline">
       <Section
+        disabled={locked}
         header={<Text>登录凭据</Text>}
         footer={
           <Text font="caption2" foregroundStyle="secondaryLabel">
@@ -344,19 +353,20 @@ function AccountEditPage(props: {
           </Text>
         }
       >
-        <LabeledInputRow label="手机号码" value={mobile} prompt="请输入中国电信手机号码" onChanged={setMobile} />
+        <LabeledInputRow label="手机号码" value={mobile} prompt="请输入中国电信手机号码" onChanged={edit(setMobile)} />
         <LabeledInputRow
           label="服务密码"
           value={password}
           prompt="请输入服务密码"
           secure={!showPwd}
-          onToggleSecure={() => setShowPwd((v) => !v)}
-          onChanged={setPassword}
+          onToggleSecure={() => { if (!locked && !submitting.current) setShowPwd((v) => !v) }}
+          onChanged={edit(setPassword)}
         />
-        <LabeledInputRow label="备注名称" value={name} prompt="选填，如：主号 / 副卡" onChanged={setName} />
-        <LabeledInputRow label="设备 ID" value={deviceID} prompt="选填，留空自动生成" onChanged={setDeviceID} />
+        <LabeledInputRow label="备注名称" value={name} prompt="选填，如：主号 / 副卡" onChanged={edit(setName)} />
+        <LabeledInputRow label="设备 ID" value={deviceID} prompt="选填，留空自动生成" onChanged={edit(setDeviceID)} />
       </Section>
 
+      {props.account?.deleting ? <Section><StatusNotice text="账号已停用，清理尚未完成，请再次删除此账号" /></Section> : null}
       {err ? (
         <Section>
           <StatusNotice text={err} icon="exclamationmark.circle.fill" color={RED} />
@@ -369,7 +379,7 @@ function AccountEditPage(props: {
           listRowSeparator="hidden"
           listRowBackground={<RoundedRectangle cornerRadius={16} fill="clear" />}
           contentShape="rect"
-          disabled={saving}
+          disabled={locked}
           action={handleSave}
         >
           <ActionLabel title={saving ? "验证并刷新中…" : "保存并测试连接"} icon="checkmark.shield.fill" primary large />
@@ -474,6 +484,7 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
       clearAllTelecomCache(includeAuth)
       props.onChanged(loadChinaTelecomSettings())
     } catch (e) {
+      try { props.onChanged(loadChinaTelecomSettings()) } catch {}
       await Dialog.alert({ title: "清理未完成", message: errToString(e) })
       return
     }
@@ -606,8 +617,11 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
         <Toggle
           value={fullscreen}
           onChanged={(v: boolean) => {
-            setFullscreen(v)
-            saveFullscreenPref(v)
+            if (saveFullscreenPref(v)) setFullscreen(v)
+            else {
+              setFullscreen(readFullscreenPref(fullscreen))
+              void Dialog.alert({ title: "全屏设置未能确认", message: "请检查本地存储后重试" })
+            }
           }}
         >
           <SettingControlLabel
@@ -768,9 +782,10 @@ function SettingsView() {
   function readingFor(account: TelecomAccount): Reading | null {
     const snapshot = dashboardSnapshot(account, settings.cache, settings.refreshInterval)
     const direct = readings[account.id]
-    if (!direct) return snapshot
-    if (snapshot && direct.data && (snapshot.data.updatedAt ?? 0) > (direct.data.updatedAt ?? 0)) return snapshot
-    return direct
+    if (account.deleting) return { data: null, stale: false, error: "账号已停用，请点击卡片继续删除" }
+    if (!direct?.data) return snapshot ?? direct ?? null
+    if (snapshot && compareReadings(snapshot.data, direct.data) > 0) return snapshot
+    return dashboardReading(direct.data, settings.cache, settings.refreshInterval, direct.stale)
   }
 
   function onPageChanged(id: string | number | null) {
@@ -814,9 +829,10 @@ function SettingsView() {
         })
         return
       }
-      const { cache } = loadChinaTelecomSettings()
+      const currentSettings = loadChinaTelecomSettings()
+      const { cache } = currentSettings
       const request = generation.current
-      const summary = await refreshAllAccounts(currentAccounts)
+      const summary = await refreshAllAccounts(currentAccounts, undefined, currentSettings)
       if (request !== generation.current) return
       const next: Record<string, Reading> = {}
       currentAccounts.forEach((account, i) => { next[account.id] = summary.results[i] })
@@ -970,7 +986,7 @@ function SettingsView() {
             </NavigationLink>
           </Section>
         )}
-        <Section listRowBackground={<Rectangle fill={{ light: "#FFFFFF", dark: "#19252E" }} />} header={<Text>桌面小组件</Text>}>
+        <Section header={<Text>桌面小组件</Text>}>
           <Button buttonStyle="plain" contentShape={{ kind: "interaction", shape: "rect" }} disabled={busy}
             action={() => void handlePreviewWidget()}
             contextMenu={busy ? undefined : {

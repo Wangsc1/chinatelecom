@@ -224,10 +224,10 @@ const ok = data => ({
     },
     flowInfo: {
       commonFlow: {
-        balance: 1048576
+        balance: 1048576, used: 0
       },
       specialAmount: {
-        balance: 2097152
+        balance: 2097152, used: 0
       }
     },
     voiceInfo: {
@@ -300,7 +300,9 @@ test('首页、版本、刷新档位和七种布局', async () => {
   assert.equal(sections.length, 3)
   const [preview, time, refresh] = sections[1].children
   assert.equal(sections[1].children.length, 3)
-  assert.deepEqual(sections[1].listRowBackground.props.fill, {light:'#FFFFFF',dark:'#19252E'})
+  assert.equal(sections[1].listRowBackground, undefined)
+  assert.equal(sections[1].listRowBackground, sections[2].listRowBackground)
+  assert(sections[1].children.every(row => row.props.listRowBackground === undefined))
   const labels = [preview.props.children, time.props.label, refresh.props.children]
   assert.deepEqual(labels.map(el => el.props.title), ['预览桌面小组件', '刷新间隔', '立即刷新桌面小组件'])
   const rows = labels.map(el => el.type(el.props))
@@ -609,13 +611,13 @@ test('按成功时间调度，网络错误与密码错误分开处理', async ()
 test('通用、定向、汇总加明细与负余额', () => {
   const dir = {
       title: '国内定向流量',
-      rightTitleHh: '1GB'
+      leftTitleHh: '0 MB', rightTitleHh: '1GB'
     },
     commonFlow = {
-      balance: 1048576
+      balance: 1048576, used: 0
     },
     specialAmount = {
-      balance: 1048576
+      balance: 1048576, used: 0
     };
   for (const flowInfo of [{
       specialAmount
@@ -1504,4 +1506,207 @@ test('缓存与高级蓝卡复用首页的电信水印，保留左侧图标和�
     assert.deepEqual(mark.frame, {width:64, height:64})
     assert(mark.padding.trailing + mark.frame.width < banner.props.padding.trailing)
   }
+})
+
+test('重置未删掉登录态也不得复用；清余量保留登录；删除部分失败后可重新打开重试', async () => {
+  const a = reset(); seed(a)
+  api.clearAllTelecomCache(false)
+  impl = success
+  await widget()
+  assert.deepEqual(calls, ['qryImportantData'])
+  const remove = Keychain.remove
+  try {
+    Keychain.remove = () => false
+    assert.throws(() => api.clearAllTelecomCache(true), /部分存储/)
+    assert(key.has(kc(a.id)))
+    calls = []
+    await widget()
+    assert.deepEqual(calls, ['userLoginNormal','qryImportantData'])
+    const current = cfg.loadTelecomAccounts()[0]
+    assert.throws(() => cfg.removeTelecomAccount(current, () => api.clearAccountCache(a.id,true)), /停用/)
+    assert.equal(cfg.loadTelecomAccounts()[0].deleting, true)
+  } finally { Keychain.remove = remove }
+  cfg.removeTelecomAccount(cfg.loadTelecomAccounts()[0], () => api.clearAccountCache(a.id,true))
+  assert.equal(cfg.loadTelecomAccounts().length,0)
+  assert(!key.has(pw(a.id)) && !key.has(kc(a.id)))
+  for (const [obj,method] of [[FileManager,'removeSync'],[Storage,'remove']]) {
+    const acc = reset(); impl = success; await api.loadAccountCarrierData(acc)
+    const original = obj[method]
+    try {
+      obj[method] = () => { throw Error('IO') }
+      assert.throws(() => api.clearAllTelecomCache(false), /部分存储/)
+    } finally { obj[method] = original }
+    api.clearAllTelecomCache(false)
+    assert.equal(filesys.size,0); assert(!st.has(ck(acc.id)))
+  }
+})
+
+test('冲突明文隔离不自动恢复，索引写后首次回读异常仍能确认并清理旧密码', () => {
+  const a=reset(), legacy=root+':kc_fallback:'+pw(a.id)
+  st.set(legacy,'obsolete')
+  assert.equal(cfg.loadTelecomAccounts()[0].password,'dummy')
+  assert(!st.has(legacy)); key.delete(pw(a.id))
+  assert.equal(cfg.loadTelecomAccounts()[0].password,'')
+  key.set(pw(a.id),'dummy')
+  const set=Storage.set, get=Storage.get
+  let glitch=false
+  try {
+    Storage.set=(k,v)=>{ if(k===ak)glitch=true;return set(k,v) }
+    Storage.get=k=>{if(k===ak && glitch){glitch=false;throw Error('readback')}return get(k)}
+    const saved=cfg.saveVerifiedAccount({...a,name:'edited'})
+    assert(cfg.isCurrentAccount(saved));assert.equal(cfg.loadTelecomAccounts()[0].name,'edited')
+    assert(!key.has(pw(a.id)));assert(!key.has(pw(a.id)+':legacyConflict'))
+  } finally {Storage.get=get;Storage.set=set}
+})
+
+test('设置读取失败、仅缓存切换与删号均阻止后续联网和写回',async()=>{
+  let a=reset(1,{mode:'cache_only'})
+  const get=Storage.get
+  try {
+    let fail=true
+    Storage.get=k=>{if(k===root && fail){fail=false;throw Error('IO')}return get(k)}
+    await widget();assert.equal(calls.length,0);assert.match(view.el.props.message,/未联网/)
+  } finally {Storage.get=get}
+  for(const remove of [false,true]) {
+    a=reset(); let finish
+    if(remove)key.delete(kc(a.id))
+    impl=()=>new Promise(r=>finish=r)
+    const pending=api.loadAccountCarrierData(a);await flush()
+    if(remove)cfg.removeTelecomAccount(a,()=>api.clearAccountCache(a.id,true))
+    else st.get(root).cache.mode='cache_only'
+    finish(remove?login():{ok:false,status:401})
+    assert.equal((await pending).decision,'invalidated');assert.equal(calls.length,1);assert(!st.has(ck(a.id)))
+  }
+})
+
+test('密码暂不可读按允许时长兜底，禁止兜底或过期时给出解锁提示',async()=>{
+  for(const [allow,age,visible] of [[true,90,true],[false,90,false],[true,1500,false]]){
+    const a=reset(1,{allowStaleOnError:allow});seed(a,age);key.delete(pw(a.id))
+    assert.equal(await widget(),15);assert.equal(calls.length,0)
+    if(visible)assert.equal(view.el.props.refreshStatus,'请解锁')
+    else assert.match(view.el.props.message,/解锁/)
+    key.set(pw(a.id),'dummy');impl=success;await widget();assert.equal(calls.length,1)
+  }
+})
+
+test('只给余量时不猜总数或已用；零值、分隔符和不完整明细分开处理', async () => {
+  const {quotas} = load('theme')
+  const raw = flowInfo => ({balanceInfo:{indexBalanceDataInfo:{balance:20}}, flowInfo, voiceInfo:{voiceDataInfo:{balance:40}}})
+  const data = api.convertToCarrierData(raw({commonFlow:{balance:1048576}, specialAmount:{balance:0}}))
+  assert.deepEqual(quotas(data,true).map(x=>x.value),['1 GB','0 MB','40 分钟'])
+  assert(quotas(data,false).every(x=>x.ratio===null && x.value==='—' && x.total===''))
+  const detail = value => raw({flowList:[{title:'国内通用流量',leftTitleHh:'2 GB',rightTitleHh:value}]})
+  assert.equal(quotas(api.convertToCarrierData(detail('1,024 MB')),true)[0].value,'1 GB')
+  assert.equal(quotas(api.convertToCarrierData(detail('0')),true)[0].ratio,0)
+  for(const value of ['--','1,2 MB','1 XB','-1 MB','1 MB 2 KB',null]) assert.throws(()=>api.convertToCarrierData(detail(value)))
+  assert.throws(()=>api.convertToCarrierData(raw({commonFlow:{balance:-1,used:100}})))
+  const a=reset();impl=success;await api.loadAccountCarrierData(a)
+  for(const bad of [detail('--'),raw({specialAmount:{balance:123}})]) {
+    impl=()=>body(bad);const r=await api.loadAccountCarrierData(a,{forceRefresh:true})
+    assert.equal(r.decision,'stale_fallback');assert.equal(st.get(ck(a.id)).data.fee.balance,'88.00')
+  }
+})
+
+test('App 手动失败、桌面写失败均提示旧数据并申请 15 分钟重试',async()=>{
+  const a=reset();seed(a,2)
+  button(render(),'立即刷新桌面小组件').action(); await flush()
+  assert.equal(await widget(),15);assert.equal(view.el.props.refreshStatus,'失败')
+  reset();seed(a,2);impl=()=>good(77)
+  const put=Storage.set, write=FileManager.writeAsStringSync
+  try {
+    Storage.set=(k,v)=>k===ck(a.id)?false:put(k,v)
+    FileManager.writeAsStringSync=()=>{throw Error('IO')}
+    await actions.perform({accountId:a.id})
+  } finally {Storage.set=put;FileManager.writeAsStringSync=write}
+  assert.equal(await widget(),15);assert.equal(view.el.props.refreshStatus,'失败')
+  assert.equal(view.el.props.data.fee.balance,'88.00')
+  await actions.perform({accountId:a.id}); await widget(); assert.equal(view.el.props.data.fee.balance,'77.00')
+})
+
+test('仅网络密码错误同一次重绘不重复登录；主动重试与 10 秒后独立联网不受阻',async t=>{
+  const real=Date.now;let now=real();Date.now=()=>now;t.after(()=>{Date.now=real})
+  const a=reset(1,{mode:'network_only'});key.delete(kc(a.id))
+  impl=()=>ok({responseData:{resultCode:'DENIED',resultDesc:'密码错误'}})
+  await actions.perform({accountId:a.id});await widget();assert.deepEqual(calls,['userLoginNormal'])
+  await actions.perform({accountId:a.id});await widget();assert.equal(calls.length,2)
+  now+=11000;await widget();assert.equal(calls.length,3)
+})
+
+test('独立实例反序返回不覆盖新值；同版不同值不采信；提交互斥且释放锁',async t=>{
+  const real=Date.now;let now=real();Date.now=()=>now
+  const a=reset(), module=mods.get('telecomApi.ts')
+  mods.delete('telecomApi.ts');const other=load('telecomApi')
+  const locks=new Set(), remove=FileManager.removeSync, exists=FileManager.existsSync
+  t.after(()=>{Date.now=real;mods.set('telecomApi.ts',module);delete FileManager.createDirectorySync
+    FileManager.existsSync=exists;FileManager.removeSync=remove})
+  FileManager.createDirectorySync=k=>{if(locks.has(k))throw Error('busy');locks.add(k)}
+  FileManager.existsSync=k=>locks.has(k)||exists(k)
+  FileManager.removeSync=k=>locks.delete(k)||remove(k)
+  let finish;impl=()=>new Promise(r=>finish=r)
+  const old=api.loadAccountCarrierData(a,{forceRefresh:true});await flush();now+=10
+  impl=()=>good(44);await other.loadAccountCarrierData(a,{forceRefresh:true});now+=10;finish(good(11))
+  assert.equal((await old).decision,'superseded');assert.equal(locks.size,0)
+  assert.equal(api.dashboardSnapshot(a,cfg.loadChinaTelecomSettings().cache,60).data.fee.balance,'44.00')
+  const path='/group/ct_data_id1.json', conflict=JSON.parse(filesys.get(path))
+  conflict.data.fee.balance='123.00';filesys.set(path,JSON.stringify(conflict))
+  assert.equal(api.dashboardSnapshot(a,cfg.loadChinaTelecomSettings().cache,60),null)
+  impl=()=>good(61);assert.equal((await api.loadAccountCarrierData(a)).data.fee.balance,'61.00')
+  assert.equal(api.dashboardSnapshot(a,cfg.loadChinaTelecomSettings().cache,60).data.fee.balance,'61.00')
+  assert.equal(locks.size,0)
+})
+
+test('首页重绘重新计算旧快照，失败后采纳桌面恢复的数据',async t=>{
+  const real=Date.now;let now=real();Date.now=()=>now;t.after(()=>{Date.now=real})
+  const a=reset();impl=()=>good(33)
+  button(render(),'立即刷新桌面小组件').action();await flush();now+=121*60000
+  const card=()=>JSON.stringify(expand(accountCard(render(screen,false))))
+  assert.match(card(),/旧快照/);now+=1440*60000;assert.doesNotMatch(card(),/¥33.00/)
+  reset();button(render(),'立即刷新桌面小组件').action();await flush()
+  impl=()=>good(54);now+=500;await actions.perform({accountId:a.id})
+  assert.match(card(),/¥54.00/)
+})
+
+test('数字备注与尾号交叉命中时拒绝误选；同尾号小号标题同时带序号',async()=>{
+  reset(2);st.get(ak)[1].name='0001'
+  const match=()=>cfg.resolveAccountForWidget(cfg.loadTelecomAccounts(),'0001')
+  assert.equal(match().reason,'ambiguous')
+  st.get(ak)[1].name='sim2';st.get(ak)[0].name='0001';assert.equal(match().account.id,'id1')
+  st.get(ak)[1].mobile='10100010001';key.delete(kc('id2'));impl=success;Widget.family='systemSmall'
+  for(const param of ['1','2']) {
+    Widget.parameter=param;await widget();const text=JSON.stringify(expand(view.el))
+    assert(text.includes(`#${param} · 0001`));assert(!text.includes('10100010001'))
+  }
+})
+
+test('提交中锁定登录凭据，忽略迟到的输入、清空及再次点击，失败后解锁',async()=>{
+  reset();const editor=openEditor(render()), form=render(editor)
+  const original=collect(form,'LabeledInputRow'), save=button(form,'保存并测试连接')
+  let done;impl=()=>new Promise(r=>done=r)
+  const pending=save.action();await flush();await save.action()
+  original[1].onChanged('');original[2].onChanged('late')
+  const busy=render(editor,false);assert.equal(collect(busy,'Section')[0].disabled,true)
+  for(const field of collect(busy,'LabeledInputRow'))field.onChanged('unexpected')
+  assert.deepEqual(collect(render(editor,false),'LabeledInputRow').map(f=>f.value),original.map(f=>f.value))
+  assert.equal(calls.length,1);done({ok:false,status:503});await pending
+  assert.equal(collect(render(editor,false),'Section')[0].disabled,false)
+})
+
+test('全屏设置写失败保留原值并提示，随后可再设置',()=>{
+  reset();const page=dest(render(),-1), toggle=()=>collect(render(page,false),'Toggle').at(-1)
+  const set=Storage.set, before=collect(render(page),'Toggle').at(-1)
+  try {Storage.set=()=>false;before.onChanged(false)} finally {Storage.set=set}
+  assert.equal(toggle().value,true);assert.match(alerts.at(-1).title,/全屏/)
+  toggle().onChanged(false);assert.equal(toggle().value,false);assert.equal(cfg.readFullscreenPref(true),false)
+})
+
+test('钥匙串键存在但暂不可读时，两种旧版迁移均不能改写当前凭据',()=>{
+  const a=reset(), id=pw(a.id), get=Keychain.get, fallback=root+':kc_fallback:'+id
+  try {
+    Keychain.contains=k=>key.has(k);Keychain.get=k=>k===id?null:get(k)
+    st.set(fallback,'old-fake')
+    assert.equal(cfg.loadTelecomAccounts()[0].password,'');assert.equal(key.get(id),'dummy')
+    st.set(root,{mobile:a.mobile,password:'legacy'})
+    assert.throws(()=>cfg.loadTelecomAccounts(),/Keychain/);assert.equal(key.get(id),'dummy')
+    assert.equal(st.get(root).password,'legacy')
+  } finally {delete Keychain.contains;Keychain.get=get}
 })
