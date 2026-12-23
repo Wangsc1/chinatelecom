@@ -35,8 +35,8 @@ const st = new Map(),
   key = new Map(),
   filesys = new Map(),
   mods = new Map(),
-  jsx = (type, props) => ({
-    type,
+  jsx = (type, props, key) => ({
+    type, key,
     props
   }),
   flush = () => new Promise(r => setImmediate(r));
@@ -152,8 +152,9 @@ function load(f) {
     jsxs: jsx,
     Fragment: 'Fragment'
   } : load(path.join(path.dirname(f), x));
-  new Function('require', 'exports', 'module', 'Storage', 'Keychain', 'FileManager', 'Dialog', js.get(f))(
-    local, m.exports, m, Storage, Keychain, FileManager, Dialog);
+  new Function('require', 'exports', 'module', 'Storage', 'Keychain', 'FileManager', 'Dialog',
+    'Animation', 'Transition', js.get(f))(local, m.exports, m, Storage, Keychain, FileManager, Dialog,
+      { easeOut: seconds => ({ seconds }) }, { pushFrom: edge => ({ edge }) });
   mods.set(f, m.exports);
   return m.exports
 }
@@ -774,6 +775,7 @@ test('看板顶部仅显示动态数量、版本和添加入口；零个或单�
     assert.equal(collect(top, 'Button').length, 0)
     assert.equal(collect(top, 'NavigationLink').length, n ? 1 : 0)
     assert.equal(sections.at(-1).footer, undefined)
+    assert.equal(sections[1].header.props.children, '桌面小组件')
     if (!n) assert.equal(dest(home, 0).props.account, undefined)
     for (const row of sections[0].children) {
       assert.equal(!!row.props.simultaneousGesture, n > 1)
@@ -794,7 +796,9 @@ test('两种手势接口：蓝卡与余量均可滑动；边界、纵向、斜�
       swipe(home, row, dx, dy)
       home = render(screen, false)
       assert.equal(dest(home, 0).props.account.id, 'id' + expected)
-      assert.equal(collect(collect(home, 'Section')[1].header, 'Button')[0].title, `参数 ${expected}`)
+      const heading = collect(home, 'Section')[1].header
+      assert.equal(heading.props.children, '桌面小组件')
+      assert.equal(collect(heading, 'Button').length, 0)
     }
     move(0, 50, 0, 1)
     move(0, -19, 0, 1)
@@ -839,7 +843,8 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.match(text, /3 GB/)
   assert.doesNotMatch(text, /定向|¥34.00|10000000002|dummy/)
   const panel = collect(page, 'UsagePanel')[0]
-  assert.deepEqual(collect(collect(page, 'Section')[0].children[1].props.children.type(panel), 'LinearBar').map(x => x.ratio), [0.75, 0.8])
+  const usage = collect(page, 'ZStack').find(stack => stack.children?.props.children?.type?.name === 'UsagePanel')
+  assert.deepEqual(collect(usage.children.props.children.type(panel), 'LinearBar').map(x => x.ratio), [0.75, 0.8])
   panel.onToggle()
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
@@ -929,4 +934,70 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       }
     }
   }
+})
+
+test('添加及编辑页主按钮独立占满整行，验证中禁用，失败后可继续操作', async () => {
+  for (const n of [0, 1]) {
+    reset(n)
+    const page = dest(render(), 0)
+    const form = render(page)
+    const sections = collect(form, 'Section')
+    const saveSection = sections.find(s => button(s.children, '保存并测试连接'))
+    assert.equal(collect(saveSection.children, 'Button').length, 1)
+    assert.equal(!!button(form, '删除此账号'), n === 1)
+    const save = button(form, '保存并测试连接')
+    assert.equal(save.listRowInsets, 0)
+    assert.equal(save.contentShape, 'rect')
+    const label = save.children.type(save.children.props)
+    assert.equal(label.props.frame.maxWidth, 'infinity')
+    assert.equal(label.props.frame.alignment, 'center')
+    assert.equal(label.props.frame.minHeight, 50)
+    assert.equal(label.props.background.props.fill, '#1667F0')
+    assert.equal(collect(label, 'Image')[0].systemName, 'checkmark.shield.fill')
+    if (!n) {
+      collect(form, 'LabeledInputRow')[0].onChanged('10000000001')
+      collect(form, 'LabeledInputRow')[1].onChanged('dummy')
+    }
+    const pending = button(render(page, false), '保存并测试连接').action()
+    const busy = render(page, false)
+    assert.equal(button(busy, '验证并刷新中…').disabled, true)
+    if (n) assert.equal(button(busy, '删除此账号').disabled, true)
+    await pending
+    const retry = render(page, false)
+    assert.equal(button(retry, '保存并测试连接').disabled, false)
+    assert.match(collect(retry, 'StatusNotice')[0].text, /503/)
+  }
+})
+
+test('切号时话费和套餐按同一方向推入；越界、纵滑、刷新和比例变更不重播', async () => {
+  reset(2)
+  impl = () => good()
+  let page = render()
+  function check(turn, id, edge) {
+    page = render(screen, false)
+    const panels = collect(page, 'ZStack').filter(p => p.animation)
+    assert.equal(panels.length, 2)
+    for (const p of panels) {
+      assert.equal(p.clipped, true)
+      assert.equal(p.animation.value, turn)
+      assert.equal(p.animation.animation.seconds, 0.24)
+      assert.equal(p.children.key, id)
+      assert.equal(p.children.props.transition.edge, edge)
+    }
+  }
+  swipe(page, 0, 40, 0)
+  check(0, 'id1', 'trailing')
+  swipe(page, 0, -50, 0)
+  check(1, 'id2', 'trailing')
+  swipe(page, 1, -60, 2)
+  check(1, 'id2', 'trailing')
+  swipe(page, 1, 25, 68)
+  check(1, 'id2', 'trailing')
+  swipe(page, 1, 43, 2)
+  check(2, 'id1', 'leading')
+  button(page, '立即刷新').action()
+  await flush()
+  check(2, 'id1', 'leading')
+  collect(page, 'UsagePanel')[0].onToggle()
+  check(2, 'id1', 'leading')
 })

@@ -353,16 +353,26 @@ function AccountEditPage(props: {
         <LabeledInputRow label="设备 ID" value={deviceID} prompt="选填，留空自动生成" onChanged={setDeviceID} />
       </Section>
 
+      {err ? (
+        <Section>
+          <StatusNotice text={err} icon="exclamationmark.circle.fill" color={RED} />
+        </Section>
+      ) : null}
       <Section>
-        {err ? <StatusNotice text={err} icon="exclamationmark.circle.fill" color={RED} /> : null}
         <Button
-          title={saving ? "验证并刷新中…" : "保存并测试连接"}
-          systemImage="checkmark.shield.fill"
-          buttonStyle="borderedProminent"
+          buttonStyle="plain"
+          listRowInsets={0}
+          listRowSeparator="hidden"
+          listRowBackground={<RoundedRectangle cornerRadius={16} fill="clear" />}
+          contentShape="rect"
           disabled={saving}
           action={handleSave}
-        />
-        {isEdit ? (
+        >
+          <ActionLabel title={saving ? "验证并刷新中…" : "保存并测试连接"} icon="checkmark.shield.fill" primary large />
+        </Button>
+      </Section>
+      {isEdit ? (
+        <Section>
           <Button
             buttonStyle="plain"
             contentShape={{ kind: "interaction", shape: "rect" }}
@@ -378,8 +388,8 @@ function AccountEditPage(props: {
               bgColor={ICON_BG.red}
             />
           </Button>
-        ) : null}
-      </Section>
+        </Section>
+      ) : null}
     </Form>
   )
 }
@@ -683,16 +693,23 @@ function UsagePanel(props: { reading: Reading | null; remaining: boolean; onTogg
   )
 }
 
-function ActionLabel(props: { title: string; icon: string; primary?: boolean }) {
+function ActionLabel(props: { title: string; icon: string; primary?: boolean; large?: boolean }) {
+  const height = props.large ? 50 : 42
+  const font = props.large ? 16 : 14
   return (
-    <HStack spacing={5} frame={{ maxWidth: "infinity", minHeight: 42, maxHeight: 42 }}
+    <HStack spacing={props.large ? 8 : 5} frame={{ maxWidth: "infinity", minHeight: height, maxHeight: height, alignment: "center" }}
       foregroundStyle={props.primary ? "white" : BLUE}
       background={<RoundedRectangle cornerRadius={13} fill={props.primary ? "#1667F0" : PILL_BG} />}>
-      <Image systemName={props.icon} font={14} />
-      <Text font={14} fontWeight="semibold" lineLimit={1} minScaleFactor={0.75}>{props.title}</Text>
+      <Image systemName={props.icon} font={font} />
+      <Text font={font} fontWeight="semibold" lineLimit={1} minScaleFactor={0.75}>{props.title}</Text>
     </HStack>
   )
 }
+
+const canSlide = typeof Animation !== "undefined" && typeof Animation.easeOut === "function" &&
+  typeof Transition !== "undefined" && typeof Transition.pushFrom === "function"
+
+type Selection = { id: string; edge: "leading" | "trailing"; turn: number }
 
 function SettingsView() {
   const dismiss = Navigation.useDismiss()
@@ -701,7 +718,10 @@ function SettingsView() {
   const [accounts, setAccounts] = useState<TelecomAccount[]>(() => loadTelecomAccounts())
   const [busy, setBusy] = useState<boolean>(false)
 
-  const [selectedId, setSelectedId] = useState("")
+  const [selection, setSelection] = useState<Selection>({ id: "", edge: "trailing", turn: 0 })
+  const selectedId = selection.id
+  const slide = canSlide ? Transition.pushFrom(selection.edge) : undefined
+  const motion = canSlide ? { animation: Animation.easeOut(0.24), value: selection.turn } : undefined
   const [readings, setReadings] = useState<Record<string, Reading>>({})
   const generation = useRef(0)
   const selected = accounts.find((a) => a.id === selectedId) ?? accounts[0]
@@ -718,7 +738,8 @@ function SettingsView() {
       const { width, height } = translation
       if (Math.abs(width) < 20 || Math.abs(width) < Math.abs(height) * 1.5) return
       const next = accounts[position + (width < 0 ? 1 : -1)]
-      if (next) setSelectedId(next.id)
+      if (!next) return
+      setSelection({ id: next.id, edge: width < 0 ? "trailing" : "leading", turn: selection.turn + 1 })
     }
     // 与表单滚动同时识别，只有松手时横向位移足够才切换一次。
     if (typeof DragGesture === "function") {
@@ -733,8 +754,9 @@ function SettingsView() {
     setReadings({})
     setAccounts(next)
     const added = next.find((a) => !accounts.some((existing) => existing.id === a.id))
-    if (added) setSelectedId(added.id)
-    else if (!next.some((a) => a.id === selectedId)) setSelectedId("")
+    if (added || !next.some((a) => a.id === selectedId)) {
+      setSelection((current) => ({ ...current, id: added?.id ?? "" }))
+    }
   }
 
   function patchUi(patch: Partial<ChinaTelecomSettings>) {
@@ -864,25 +886,31 @@ function SettingsView() {
       >
         {selected ? (
           <Section header={accountHeader}>
-            <HStack key={selected.id} listRowBackground={<Tide />} listRowSeparator="hidden" contentShape="rect" {...accountSwipe()}>
+            <HStack listRowBackground={<Tide />} listRowSeparator="hidden" contentShape="rect" {...accountSwipe()}>
               <NavigationLink destination={<AccountEditPage key={selected.id} account={selected} onChanged={syncAccounts} />}>
-                <VStack alignment="leading" spacing={7} padding={{ vertical: 6 }} foregroundStyle="white">
-                  <HStack spacing={7}>
-                    <TelecomLogo white size={23} />
-                    <Text font={15} fontWeight="semibold" monospacedDigit>{maskMobile(selected.mobile)}</Text>
-                    <Spacer />
-                    <Image systemName="pencil" font={16} />
-                  </HStack>
-                  <Text font={12}>{reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}</Text>
-                  <Text font={37} fontWeight="bold" lineLimit={1} minScaleFactor={0.55} monospacedDigit>
-                    {reading?.data ? `¥${reading.data.fee.balance}` : "—"}
-                  </Text>
-                </VStack>
+                <ZStack animation={motion} clipped>
+                  <VStack key={selected.id} transition={slide} alignment="leading" spacing={7} padding={{ vertical: 6 }} foregroundStyle="white">
+                    <HStack spacing={7}>
+                      <TelecomLogo white size={23} />
+                      <Text font={15} fontWeight="semibold" monospacedDigit>{maskMobile(selected.mobile)}</Text>
+                      <Spacer />
+                      <Image systemName="pencil" font={16} />
+                    </HStack>
+                    <Text font={12}>{reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}</Text>
+                    <Text font={37} fontWeight="bold" lineLimit={1} minScaleFactor={0.55} monospacedDigit>
+                      {reading?.data ? `¥${reading.data.fee.balance}` : "—"}
+                    </Text>
+                  </VStack>
+                </ZStack>
               </NavigationLink>
             </HStack>
             <VStack frame={{ maxWidth: "infinity", alignment: "leading" }} contentShape="rect" {...accountSwipe()}>
-              <UsagePanel reading={reading} remaining={settings.showRemainRatio} localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"}
-                onToggle={() => patchUi({ showRemainRatio: !settings.showRemainRatio })} />
+              <ZStack animation={motion} clipped>
+                <VStack key={selected.id} transition={slide} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+                  <UsagePanel reading={reading} remaining={settings.showRemainRatio} localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"}
+                    onToggle={() => patchUi({ showRemainRatio: !settings.showRemainRatio })} />
+                </VStack>
+              </ZStack>
             </VStack>
           </Section>
         ) : (
@@ -893,15 +921,7 @@ function SettingsView() {
             </NavigationLink>
           </Section>
         )}
-        <Section header={
-          <HStack>
-            <Text font={16} fontWeight="bold" foregroundStyle={FG}>桌面小组件</Text>
-            <Spacer />
-            {selected ? <Button title={`参数 ${position + 1}`} action={() => void Dialog.alert({
-              title: "多账号小组件", message: `长按桌面小组件，编辑参数填 ${position + 1} 即可选择当前号码。也可填完整手机号码、唯一尾号或备注名。留空默认第 1 个。`,
-            })} /> : null}
-          </HStack>
-        }>
+        <Section header={<Text font={16} fontWeight="bold" foregroundStyle={FG}>桌面小组件</Text>}>
           <Toggle value={settings.showRemainRatio} onChanged={(v: boolean) => patchUi({ showRemainRatio: v })}>
             <SettingControlLabel icon="chart.pie.fill" title="显示剩余比例" fgColor={INDIGO} bgColor={ICON_BG.indigo} />
           </Toggle>
