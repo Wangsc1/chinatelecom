@@ -8,6 +8,7 @@ import {
   HStack,
   Image,
   Navigation,
+  NavigationDestination,
   NavigationLink,
   NavigationStack,
   Picker,
@@ -23,6 +24,7 @@ import {
   Widget,
   ZStack,
   useEffect,
+  useObservable,
   useRef,
   useState,
 } from "scripting"
@@ -251,8 +253,10 @@ function BlueHeader(props: { title: string; detail: string }) {
 function AccountEditPage(props: {
   account?: TelecomAccount
   onChanged: () => void
+  onClose?: () => void
 }) {
   const dismiss = Navigation.useDismiss()
+  const closeEditor = props.onClose ?? dismiss
   const isEdit = !!props.account
   const aliveRef = useRef(true)
 
@@ -313,7 +317,7 @@ function AccountEditPage(props: {
       props.onChanged()
       reloadWidgetsSafely()
       if (warning) await Dialog.alert({ title: "账号已保存", message: warning })
-      if (aliveRef.current) dismiss()
+      if (aliveRef.current) closeEditor()
     } catch (e) {
       if (aliveRef.current) setErr(errToString(e))
     } finally {
@@ -324,7 +328,7 @@ function AccountEditPage(props: {
   async function handleDelete() {
     if (!props.account || saving) return
     const deleted = await confirmDelete(props.account, () => aliveRef.current, props.onChanged)
-    if (deleted && aliveRef.current) dismiss()
+    if (deleted && aliveRef.current) closeEditor()
   }
 
   return (
@@ -693,8 +697,11 @@ const canSlide = typeof Animation !== "undefined" && typeof Animation.easeOut ==
 
 type Selection = { id: string; edge: "leading" | "trailing"; turn: number }
 
+const CARD_SHAPE = { type: "rect", cornerRadius: 20, style: "continuous" } as const
+
 function SettingsView() {
   const dismiss = Navigation.useDismiss()
+  const path = useObservable<string[]>([])
   const scriptVersion = readScriptVersion()
   const [settings, setSettings] = useState<ChinaTelecomSettings>(() => loadChinaTelecomSettings())
   const [accounts, setAccounts] = useState<TelecomAccount[]>(() => loadTelecomAccounts())
@@ -857,8 +864,18 @@ function SettingsView() {
   )
 
   return (
-    <NavigationStack>
+    <NavigationStack path={path}>
       <Form navigationTitle="中国电信" navigationBarTitleDisplayMode="inline"
+        navigationDestination={
+          <NavigationDestination>
+            {(id: string) => {
+              const account = accounts.find((item) => item.id === id)
+              return account ? (
+                <AccountEditPage key={id} account={account} onChanged={syncAccounts} onClose={() => path.setValue([])} />
+              ) : <Text>账号已移除</Text>
+            }}
+          </NavigationDestination>
+        }
         toolbar={{
           cancellationAction: <Button title="完成" systemImage="xmark" action={dismiss} />,
           primaryAction: (
@@ -868,12 +885,13 @@ function SettingsView() {
       >
         {selected ? (
           <Section header={accountHeader}>
-            <VStack spacing={0} listRowInsets={0} listRowSeparator="hidden"
-              listRowBackground={<RoundedRectangle cornerRadius={20} fill="clear" />}>
-              <NavigationLink buttonStyle="plain" destination={<AccountEditPage key={selected.id} account={selected} onChanged={syncAccounts} />}>
-                <ZStack animation={motion} clipped>
+            <VStack spacing={0} listRowInsets={0} listRowSeparator="hidden" frame={{ maxWidth: "infinity" }}
+              listRowBackground={<RoundedRectangle cornerRadius={CARD_SHAPE.cornerRadius} fill="clear" />}>
+              <Button buttonStyle="plain" contentShape="rect" frame={{ maxWidth: "infinity" }} action={() => path.setValue([selected.id])}>
+                {/* 固定视口裁剪整个过渡，避免移动的卡片在边缘露出直角。 */}
+                <ZStack frame={{ maxWidth: "infinity" }} animation={motion} clipShape={CARD_SHAPE}>
                   <VStack key={selected.id} transition={slide} spacing={0} frame={{ maxWidth: "infinity" }} contentShape="rect"
-                    background={<RoundedRectangle cornerRadius={20} fill={WIDGET_BG} />} clipShape={{ type: "rect", cornerRadius: 20 }}>
+                    background={<RoundedRectangle cornerRadius={CARD_SHAPE.cornerRadius} fill={WIDGET_BG} />} clipShape={CARD_SHAPE}>
                     <VStack alignment="leading" spacing={7} foregroundStyle="white" padding={{ horizontal: 18, vertical: 16 }}
                       frame={{ maxWidth: "infinity", alignment: "leading" }} background={<AccountBackdrop />} contentShape="rect" {...accountSwipe()}>
                       <HStack spacing={7}>
@@ -895,7 +913,7 @@ function SettingsView() {
                     </VStack>
                   </VStack>
                 </ZStack>
-              </NavigationLink>
+              </Button>
             </VStack>
           </Section>
         ) : (

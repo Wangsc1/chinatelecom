@@ -123,6 +123,10 @@ const S = new Proxy({
     exit() {}
   },
   DragGesture: options => ({onEnded: handler => ({...options, onEnded: handler})}),
+  useObservable: initial => {
+    const [instance] = S.useState(() => ({ value: initial, setValue(next) { this.value = next } }))
+    return instance
+  },
   useRef: x => ({
     current: x
   }),
@@ -342,7 +346,7 @@ test('首页不再滑动删除，编辑页删除与重置只有明确确认才�
       dialog = response;
       const home = render();
       assert(!collect(home, 'HStack').some(p => p.trailingSwipeActions))
-      const action = entry === 'edit' ? button(render(dest(home, 0)),
+      const action = entry === 'edit' ? button(render(openEditor(home)),
           '删除此账号').action : button(render(dest(home, -1)), '重置缓存与登录态').action;
       await action();
       await flush();
@@ -399,7 +403,7 @@ test('保存和验证失败不覆盖；原页修正重试只创建一个账号',
   const a = reset();
   seed(a);
   const old = key.get(kc(a.id));
-  await button(render(dest(render(), 0)), '保存并测试连接').action();
+  await button(render(openEditor(render())), '保存并测试连接').action();
   assert.equal(exit, 0);
   assert.equal(key.get(kc(a.id)), old);
   assert(st.has(ck(a.id)));
@@ -763,9 +767,31 @@ test('重命名和备用槽写入都失败时仍能读取上一次有效文件',
   }
 })
 
-function accountCard(home) {
+function cardButton(home) {
   const row = collect(home, 'Section')[0].children
-  return collect(row, 'NavigationLink')[0].children.props.children
+  return collect(row, 'Button')[0]
+}
+
+function accountCard(home) {
+  return cardButton(home).children.props.children
+}
+
+function openEditor(home) {
+  const {path} = home.props
+  assert.deepEqual(path.value, [])
+  cardButton(home).action()
+  assert.equal(path.value.length, 1)
+  const route = collect(home, 'Form')[0].navigationDestination
+  assert.equal(route.type, 'NavigationDestination')
+  return route.props.children(path.value[0])
+}
+
+function checkEditor(home, id) {
+  const editor = openEditor(home)
+  assert.equal(editor.type.name, 'AccountEditPage')
+  assert.equal(editor.props.account.id, id)
+  editor.props.onClose()
+  assert.deepEqual(home.props.path.value, [])
 }
 
 function usagePanel(page) {
@@ -810,7 +836,7 @@ test('两种手势接口：蓝卡与余量均可滑动；边界、纵向、斜�
     function move(row, dx, dy, expected) {
       swipe(home, row, dx, dy)
       home = render(screen, false)
-      assert.equal(dest(home, 0).props.account.id, 'id' + expected)
+      checkEditor(home, 'id' + expected)
       const heading = collect(home, 'Section')[1].header
       assert.equal(heading.props.children, '桌面小组件')
       assert.equal(collect(heading, 'Button').length, 0)
@@ -849,10 +875,10 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.match(JSON.stringify(expand(page)), /¥34.00/)
   const header = collect(page, 'Section')[0].header
   assert.equal(dest(header, 0).props.account, undefined)
-  assert.equal(dest(page, 0).props.account.id, first.id)
+  checkEditor(page, first.id)
   swipe(page, 0, -60, 4)
   redraw()
-  assert.equal(dest(page, 0).props.account.id, second.id)
+  checkEditor(page, second.id)
   const text = JSON.stringify(expand(page))
   assert.match(text, /¥76.00/)
   assert.match(text, /3 GB/)
@@ -963,7 +989,8 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
 test('添加及编辑页主按钮独立占满整行，验证中禁用，失败后可继续操作', async () => {
   for (const n of [0, 1]) {
     reset(n)
-    const page = dest(render(), 0)
+    const home = render()
+    const page = n ? openEditor(home) : dest(home, 0)
     const form = render(page)
     const sections = collect(form, 'Section')
     assert.equal(collect(form, 'BlueHeader').length, 0)
@@ -1006,13 +1033,17 @@ test('切号时整卡单次推入，包括水印、话费和套餐；越界、�
     const panels = collect(page, 'ZStack').filter(p => p.animation)
     assert.equal(panels.length, 1)
     const [viewport] = panels
-    assert.equal(viewport.clipped, true)
+    assert.deepEqual(viewport.clipShape, {type: 'rect', cornerRadius: 20, style: 'continuous'})
+    assert.equal(viewport.frame.maxWidth, 'infinity')
+    assert.equal(viewport.transition, undefined)
+    assert.deepEqual(page.props.path.value, [])
     assert.equal(viewport.animation.value, turn)
     assert.equal(viewport.animation.animation.seconds, 0.24)
     const card = accountCard(page)
     assert.equal(viewport.children, card)
     assert.equal(card.key, id)
     assert.equal(card.props.transition.edge, edge)
+    assert.deepEqual(card.props.clipShape, viewport.clipShape)
     assert.equal(card.props.background.type, 'RoundedRectangle')
     const [fee, usage] = card.props.children
     assert.equal(fee.props.background.type.name, 'AccountBackdrop')
@@ -1097,9 +1128,13 @@ test('电信水印卡只有一个整卡编辑入口，空快照、话费及套�
   function check(id) {
     const row = collect(page, 'Section')[0].children
     assert.equal(row.props.listRowInsets, 0)
-    const links = collect(row, 'NavigationLink')
-    assert.equal(links.length, 1)
-    assert.equal(links[0].destination.props.account.id, id)
+    assert.equal(collect(row, 'NavigationLink').length, 0)
+    assert.equal(collect(row, 'Button').length, 1)
+    assert.equal(row.props.frame.maxWidth, 'infinity')
+    assert.equal(cardButton(page).frame.maxWidth, 'infinity')
+    assert.equal(cardButton(page).buttonStyle, 'plain')
+    assert.equal(cardButton(page).contentShape, 'rect')
+    checkEditor(page, id)
     const card = accountCard(page)
     assert.equal(card.props.contentShape, 'rect')
     assert.equal(card.props.frame.maxWidth, 'infinity')
@@ -1114,8 +1149,6 @@ test('电信水印卡只有一个整卡编辑入口，空快照、话费及套�
     assert.equal(mark.code.slice(mark.code.indexOf('viewBox')), source.slice(source.indexOf('viewBox')))
     assert(mark.opacity > 0 && mark.opacity < 0.3)
     assert.equal(mark.frame.width, mark.frame.height)
-    const editing = links[0].destination
-    assert.equal(editing.type.name, 'AccountEditPage')
     return JSON.stringify(expand(card))
   }
   assert.match(check('id1'), /暂无快照/)
@@ -1130,4 +1163,35 @@ test('电信水印卡只有一个整卡编辑入口，空快照、话费及套�
   page = render(screen, false)
   assert.match(check('id1'), /0001/)
   assert.equal(calls.length, 2)
+})
+
+test('无箭头卡片进入对应账号；失败和取消停留，保存及确认删除只返回首页', async () => {
+  for (const op of ['save', 'delete']) {
+    reset(2)
+    const first = render()
+    swipe(first, 1, -60, 2)
+    const home = render(screen, false)
+    const editor = openEditor(home)
+    assert.deepEqual(home.props.path.value, ['id2'])
+    const form = render(editor)
+    assert.equal(collect(form, 'LabeledInputRow')[0].value, st.get(ak)[1].mobile)
+    if (op === 'save') {
+      await button(form, '保存并测试连接').action()
+      assert.deepEqual(home.props.path.value, ['id2'])
+      impl = success
+      await button(render(editor, false), '保存并测试连接').action()
+      assert.equal(st.get(ak).length, 2)
+    } else {
+      const del = button(form, '删除此账号')
+      del.action()
+      await flush()
+      assert.deepEqual(home.props.path.value, ['id2'])
+      dialog = true
+      del.action()
+      await flush()
+      assert.deepEqual(st.get(ak).map(row => row.id), ['id1'])
+    }
+    assert.equal(exit, 0)
+    assert.deepEqual(home.props.path.value, [])
+  }
 })
