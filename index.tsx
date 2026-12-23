@@ -668,7 +668,7 @@ function UsagePanel(props: { reading: Reading | null; remaining: boolean; localO
             <Text font={15} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.65}>{row.value}</Text>
             {row.total ? <Text font={12} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.65}>{`/ ${row.total}`}</Text> : null}
           </HStack>
-          {row.ratio != null ? <LinearBar tint={row.tint} ratio={row.ratio} /> : null}
+          {row.ratio != null ? <LinearBar tint={row.progressTint} ratio={row.ratio} /> : null}
         </VStack>
       ))}
     </VStack>

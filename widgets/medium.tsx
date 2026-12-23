@@ -44,7 +44,7 @@ export function MediumLayout({ data, rows, remaining }: LayoutProps) {
                   {row.value}
                 </Text>
               </HStack>
-              {row.ratio != null ? <LinearBar tint={row.tint} ratio={row.ratio} /> : null}
+              {row.ratio != null ? <LinearBar tint={row.progressTint} ratio={row.ratio} /> : null}
             </VStack>
           ))}
         </VStack>
@@ -84,7 +84,7 @@ function QuotaList({ rows, remaining, wide }: LayoutProps & { wide: boolean }) {
             <ZStack frame={{ width: 46, height: 46 }}>
               {row.ratio != null ? (
                 <Gauge value={row.ratio} min={0} max={1} label={<Text font={1}> </Text>} currentValueLabel={<Text font={1}> </Text>}
-                  gaugeStyle="accessoryCircularCapacity" tint={row.tint} />
+                  gaugeStyle="accessoryCircularCapacity" tint={row.progressTint} />
               ) : null}
               <Text font={12} fontWeight="semibold" foregroundStyle={FG} monospacedDigit lineLimit={1} minScaleFactor={0.7}>
                 {row.ratio == null ? "—" : `${formatPercent(row.ratio)}%`}

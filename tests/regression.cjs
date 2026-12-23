@@ -848,7 +848,9 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.doesNotMatch(text, /定向|¥34.00|10000000002|dummy/)
   const panel = collect(page, 'UsagePanel')[0]
   const usage = collect(page, 'ZStack').find(stack => stack.children?.props.children?.type?.name === 'UsagePanel')
-  assert.deepEqual(collect(usage.children.props.children.type(panel), 'LinearBar').map(x => x.ratio), [0.75, 0.8])
+  const bars = collect(usage.children.props.children.type(panel), 'LinearBar')
+  assert.deepEqual(bars.map(x => x.ratio), [0.75, 0.8])
+  assert.deepEqual(bars.map(x => x.tint.light), ['#4175DF', '#079988'])
   collect(page, 'Picker').find(p => p.title === '显示方式').onChanged('used')
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
@@ -926,8 +928,17 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       if (family === 'systemSmall') assert.match(text, /0001/)
       else {
         const medium = family === 'systemMedium'
-        const values = collect(node, medium ? 'ProgressView' : 'Gauge').map(p => p.value)
-        assert.deepEqual(values, remaining ? [1,1,0.7] : [0,0,0.3])
+        const indicators = medium
+          ? collect(node, 'GeometryReader').map(reader => {
+              const bar = reader.children({size: {width: 100, height: 4}})
+              const [track, fill] = collect(bar, 'Capsule')
+              assert.deepEqual(track.fill, {light: '#E5ECEE', dark: '#32454E'})
+              return { value: fill.frame.width / 100, tint: fill.fill }
+            })
+          : collect(node, 'Gauge')
+        assert.deepEqual(indicators.map(p => p.value), remaining ? [1,1,0.7] : [0,0,0.3])
+        assert.deepEqual(indicators.map(p => p.tint.light), ['#079988', '#079988', '#4175DF'])
+        assert.deepEqual(indicators.map(p => p.tint.dark), ['#4DDAC0', '#4DDAC0', '#8EAFFF'])
         if (!medium) {
           assert.equal(node.type, family === 'systemExtraLarge' ? 'HStack' : 'VStack')
           assert(collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
@@ -1033,4 +1044,32 @@ test('看板无时间底栏，显示方式沿用旧设置并双向同步到小�
   assert.equal(reloads, 2)
   assert.equal(calls.length, 1)
   assert.deepEqual(cfg.loadChinaTelecomSettings(), before)
+})
+
+test('AI 用量色阶：剩余比例临界值、耗尽、缺项与显示方式互不干扰', () => {
+  const { quotas, LinearBar } = load('theme')
+  for (const [left, light, dark] of [
+    [100, '#079988', '#4DDAC0'], [80, '#079988', '#4DDAC0'],
+    [79, '#4175DF', '#8EAFFF'], [50, '#4175DF', '#8EAFFF'],
+    [49, '#D47B18', '#F7B564'], [20, '#D47B18', '#F7B564'],
+    [19, '#C3383E', '#FF7979'], [1, '#C3383E', '#FF7979'], [0, '#60737D', '#A7BAC3'],
+  ]) {
+    const item = {total:100, used:100-left}
+    for (const remaining of [true, false]) {
+      const rows = quotas({flow:item, otherFlow:item, voice:item}, remaining)
+      assert.deepEqual(rows.map(row => row.tint.light), ['#1C74FB','#7750EC','#008976'])
+      for (const row of rows) {
+        assert.deepEqual(row.progressTint, {light,dark})
+        assert.equal(row.ratio, (remaining ? left : 100-left) / 100)
+        const reader = LinearBar({ratio:row.ratio, tint:row.progressTint})
+        const bar = reader.props.children({size:{width:154,height:4}})
+        const [track, fill] = collect(bar, 'Capsule')
+        assert.deepEqual(fill.fill, {light,dark})
+        assert.deepEqual(track.fill, {light:'#E5ECEE',dark:'#32454E'})
+        assert.equal(fill.frame.width, 154 * row.ratio)
+      }
+    }
+  }
+  const empty = {unavailable:true,total:0,used:0}
+  assert.deepEqual(quotas({flow:empty,voice:empty},true).map(row => row.ratio), [null,null])
 })

@@ -1,5 +1,5 @@
 // 蓝潮 · App 与桌面共享的动态颜色和套餐展示模型
-import { ProgressView, Rectangle, SVG } from "scripting"
+import { Capsule, GeometryReader, Rectangle, SVG, ZStack } from "scripting"
 import { buildUsageStat, clamp01, formatFlowMB, type CarrierData } from "./telecomApi"
 
 export type DC = { light: string; dark: string }
@@ -16,10 +16,22 @@ export const INDIGO = C("#7750EC", "#B19AFF")
 export const ORANGE = C("#C55708", "#FFAD48")
 export const RED = C("#D32F46", "#FF7F8E")
 
+const TRACK = C("#E5ECEE", "#32454E")
+
+// 与 AI 用量的 quotaTone 一致；切到「已用」只改变进度长度，不反转余量预警。
+function quotaTone(remaining: number): DC {
+  if (!Number.isFinite(remaining) || remaining <= 0) return C("#60737D", "#A7BAC3")
+  if (remaining >= 0.8) return C("#079988", "#4DDAC0")
+  if (remaining >= 0.5) return C("#4175DF", "#8EAFFF")
+  if (remaining >= 0.2) return C("#D47B18", "#F7B564")
+  return C("#C3383E", "#FF7979")
+}
+
 export type Quota = {
   title: string
   icon: string
   tint: DC
+  progressTint: DC
   value: string
   total: string
   ratio: number | null
@@ -37,6 +49,7 @@ export function quotas(data: CarrierData, remaining: boolean): Quota[] {
     const knownTotal = !item.unavailable && stat.total > 0
     rows.push({
       title, icon, tint,
+      progressTint: quotaTone(knownTotal ? stat.remain / stat.total : 0),
       value: item.unavailable ? "—" : display(stat.display),
       total: knownTotal ? display(stat.total) : "",
       ratio: knownTotal ? stat.ratio : null,
@@ -111,5 +124,14 @@ export function ThinDivider() {
 
 export function LinearBar(props: { ratio: number; tint: DC }) {
   const r = clamp01(props.ratio)
-  return <ProgressView value={r} total={1} progressViewStyle="linear" tint={props.tint} />
+  return (
+    <GeometryReader frame={{ height: 4 }}>
+      {(proxy) => (
+        <ZStack alignment="leading" frame={{ width: proxy.size.width, height: 4 }}>
+          <Capsule fill={TRACK} />
+          <Capsule fill={props.tint} frame={{ width: proxy.size.width * r, height: 4 }} />
+        </ZStack>
+      )}
+    </GeometryReader>
+  )
 }
