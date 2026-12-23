@@ -868,37 +868,33 @@ function SettingsView() {
       >
         {selected ? (
           <Section header={accountHeader}>
-            <VStack spacing={0} listRowInsets={0} listRowSeparator="hidden">
+            <VStack spacing={0} listRowInsets={0} listRowSeparator="hidden"
+              listRowBackground={<RoundedRectangle cornerRadius={20} fill="clear" />}>
               <NavigationLink buttonStyle="plain" destination={<AccountEditPage key={selected.id} account={selected} onChanged={syncAccounts} />}>
-                <VStack spacing={0} frame={{ maxWidth: "infinity" }} contentShape="rect">
-                  <VStack padding={{ horizontal: 18, vertical: 16 }} frame={{ maxWidth: "infinity", alignment: "leading" }}
-                    background={<AccountBackdrop />} contentShape="rect" {...accountSwipe()}>
-                    <ZStack animation={motion} clipped>
-                      <VStack key={selected.id} transition={slide} alignment="leading" spacing={7} foregroundStyle="white">
-                        <HStack spacing={7}>
-                          <TelecomLogo white size={23} />
-                          <Text font={15} fontWeight="semibold" monospacedDigit>{maskMobile(selected.mobile)}</Text>
-                          <Spacer />
-                        </HStack>
-                        <Text font={12}>
-                          {reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}{reading?.stale ? " · 旧快照" : ""}
-                        </Text>
-                        <Text font={37} fontWeight="bold" lineLimit={1} minScaleFactor={0.55} monospacedDigit>
-                          {reading?.data ? `¥${reading.data.fee.balance}` : "—"}
-                        </Text>
-                      </VStack>
-                    </ZStack>
+                <ZStack animation={motion} clipped>
+                  <VStack key={selected.id} transition={slide} spacing={0} frame={{ maxWidth: "infinity" }} contentShape="rect"
+                    background={<RoundedRectangle cornerRadius={20} fill={WIDGET_BG} />} clipShape={{ type: "rect", cornerRadius: 20 }}>
+                    <VStack alignment="leading" spacing={7} foregroundStyle="white" padding={{ horizontal: 18, vertical: 16 }}
+                      frame={{ maxWidth: "infinity", alignment: "leading" }} background={<AccountBackdrop />} contentShape="rect" {...accountSwipe()}>
+                      <HStack spacing={7}>
+                        <TelecomLogo white size={23} />
+                        <Text font={15} fontWeight="semibold" monospacedDigit>{maskMobile(selected.mobile)}</Text>
+                        <Spacer />
+                      </HStack>
+                      <Text font={12}>
+                        {reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}{reading?.stale ? " · 旧快照" : ""}
+                      </Text>
+                      <Text font={37} fontWeight="bold" lineLimit={1} minScaleFactor={0.55} monospacedDigit>
+                        {reading?.data ? `¥${reading.data.fee.balance}` : "—"}
+                      </Text>
+                    </VStack>
+                    <VStack padding={{ horizontal: 18, vertical: 14 }} frame={{ maxWidth: "infinity", alignment: "leading" }}
+                      contentShape="rect" {...accountSwipe()}>
+                      <UsagePanel reading={reading} remaining={settings.showRemainRatio}
+                        localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"} />
+                    </VStack>
                   </VStack>
-                  <VStack padding={{ horizontal: 18, vertical: 14 }} frame={{ maxWidth: "infinity", alignment: "leading" }}
-                    contentShape="rect" {...accountSwipe()}>
-                    <ZStack animation={motion} clipped>
-                      <VStack key={selected.id} transition={slide} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-                        <UsagePanel reading={reading} remaining={settings.showRemainRatio}
-                          localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"} />
-                      </VStack>
-                    </ZStack>
-                  </VStack>
-                </VStack>
+                </ZStack>
               </NavigationLink>
             </VStack>
           </Section>

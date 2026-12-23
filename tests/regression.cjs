@@ -765,7 +765,13 @@ test('重命名和备用槽写入都失败时仍能读取上一次有效文件',
 
 function accountCard(home) {
   const row = collect(home, 'Section')[0].children
-  return collect(row, 'NavigationLink')[0].children
+  return collect(row, 'NavigationLink')[0].children.props.children
+}
+
+function usagePanel(page) {
+  const panel = accountCard(page).props.children[1].props.children
+  assert.equal(panel.type.name, 'UsagePanel')
+  return panel.type(panel.props)
 }
 
 function swipe(home, row, width, height) {
@@ -851,9 +857,7 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.match(text, /¥76.00/)
   assert.match(text, /3 GB/)
   assert.doesNotMatch(text, /定向|¥34.00|10000000002|dummy/)
-  const panel = collect(page, 'UsagePanel')[0]
-  const usage = collect(page, 'ZStack').find(stack => stack.children?.props.children?.type?.name === 'UsagePanel')
-  const bars = collect(usage.children.props.children.type(panel), 'LinearBar')
+  const bars = collect(usagePanel(page), 'LinearBar')
   assert.deepEqual(bars.map(x => x.ratio), [0.75, 0.8])
   assert.deepEqual(bars.map(x => x.tint.light), ['#4175DF', '#079988'])
   collect(page, 'Picker').find(p => p.title === '显示方式').onChanged('used')
@@ -993,21 +997,29 @@ test('添加及编辑页主按钮独立占满整行，验证中禁用，失败�
   }
 })
 
-test('切号时话费和套餐按同一方向推入；越界、纵滑、刷新和比例变更不重播', async () => {
+test('切号时整卡单次推入，包括水印、话费和套餐；越界、纵滑、刷新和比例变更不重播', async () => {
   reset(2)
   impl = () => good()
   let page = render()
   function check(turn, id, edge) {
     page = render(screen, false)
     const panels = collect(page, 'ZStack').filter(p => p.animation)
-    assert.equal(panels.length, 2)
-    for (const p of panels) {
-      assert.equal(p.clipped, true)
-      assert.equal(p.animation.value, turn)
-      assert.equal(p.animation.animation.seconds, 0.24)
-      assert.equal(p.children.key, id)
-      assert.equal(p.children.props.transition.edge, edge)
-    }
+    assert.equal(panels.length, 1)
+    const [viewport] = panels
+    assert.equal(viewport.clipped, true)
+    assert.equal(viewport.animation.value, turn)
+    assert.equal(viewport.animation.animation.seconds, 0.24)
+    const card = accountCard(page)
+    assert.equal(viewport.children, card)
+    assert.equal(card.key, id)
+    assert.equal(card.props.transition.edge, edge)
+    assert.equal(card.props.background.type, 'RoundedRectangle')
+    const [fee, usage] = card.props.children
+    assert.equal(fee.props.background.type.name, 'AccountBackdrop')
+    assert.equal(collect(fee, 'Text').length, 3)
+    assert.equal(collect(usage, 'UsagePanel').length, 1)
+    assert.equal(collect(card, 'Picker').length, 0)
+    assert.equal(collect(page, 'VStack').filter(v => v.transition).length, 1)
   }
   swipe(page, 0, 40, 0)
   check(0, 'id1', 'trailing')
@@ -1040,8 +1052,7 @@ test('看板无时间底栏，显示方式沿用旧设置并双向同步到小�
     const text = JSON.stringify(expand(card))
     assert(text.includes(amount))
     assert.doesNotMatch(text, /\d\d:\d\d|剩余 \/ 总量|已用 \/ 总量/)
-    const panel = collect(page, 'ZStack').find(stack => stack.children?.props.children?.type?.name === 'UsagePanel').children.props.children
-    assert.equal(collect(panel.type(panel.props), 'Button').length, 0)
+    assert.equal(collect(usagePanel(page), 'Button').length, 0)
     assert.equal(await widget(), 180)
     assert(JSON.stringify(expand(view.el)).includes(amount))
     if (reloads < 2) display(page).onChanged(value === 'used' ? 'remaining' : 'used')
