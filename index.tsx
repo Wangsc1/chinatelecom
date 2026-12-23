@@ -4,6 +4,7 @@ import {
   Button,
   Capsule,
   Form,
+  Group,
   HStack,
   Image,
   Navigation,
@@ -11,6 +12,7 @@ import {
   NavigationLink,
   NavigationStack,
   Picker,
+  Rectangle,
   RoundedRectangle,
   Script,
   ScrollView,
@@ -659,7 +661,7 @@ function UsagePanel(props: { reading: Reading | null; remaining: boolean; localO
   const { reading, remaining } = props
   const data = reading?.data
   if (!data) {
-    return <StatusNotice text={reading?.error || (props.localOnly ? "仅缓存模式 · 暂无快照" : "暂无快照，轻点下方「立即刷新」查询")} icon="info.circle" color={SUB} />
+    return <StatusNotice text={reading?.error || (props.localOnly ? "仅缓存模式 · 暂无快照" : "暂无快照，轻点下方「立即刷新桌面小组件」查询")} icon="info.circle" color={SUB} />
   }
   return (
     <VStack spacing={13}>
@@ -693,6 +695,35 @@ function ActionLabel(props: { title: string; icon: string; primary?: boolean; la
 }
 
 const CARD_SHAPE = { type: "rect", cornerRadius: 20, style: "continuous" } as const
+
+const PREVIEW_SIZES = [
+  ["小号", "systemSmall"], ["中号", "systemMedium"], ["大号", "systemLarge"], ["超大号 · iPad", "systemExtraLarge"],
+  ["锁屏 · 圆形", "accessoryCircular"], ["锁屏 · 矩形", "accessoryRectangular"], ["锁屏 · 单行", "accessoryInline"],
+] as const
+
+const widgetRows = {
+  preview: { icon: "rectangle.split.2x1", fg: { light: "#4175DF", dark: "#8EAFFF" }, bg: { light: "#E8EFFF", dark: "#203858" } },
+  interval: { icon: "clock", fg: { light: "#D47B18", dark: "#F7B564" }, bg: { light: "#FFF0D9", dark: "#49381E" } },
+  refresh: { icon: "arrow.clockwise", fg: { light: "#079988", dark: "#4DDAC0" }, bg: { light: "#E1F6F1", dark: "#153E3D" } },
+} as const
+
+function WidgetSettingLabel(props: { kind: keyof typeof widgetRows; title: string; disabled?: boolean }) {
+  const row = widgetRows[props.kind]
+  const picker = props.kind === "interval"
+  const size = picker ? 28 : 32
+  return (
+    <HStack alignment="center" spacing={picker ? 11 : 12} padding={{ vertical: picker ? 2 : 3 }} opacity={props.disabled ? 0.45 : 1}>
+      <ZStack alignment="center" frame={{ width: size, height: size }} fixedSize
+        background={<RoundedRectangle cornerRadius={picker ? 7.5 : 8.5} fill={row.bg} />}>
+        <Image systemName={row.icon} font={picker ? 12.5 : 14} fontWeight="semibold" foregroundStyle={row.fg} />
+      </ZStack>
+      <Text font={15} fontWeight="medium" foregroundStyle={{ light: "#15272D", dark: "#EDF5F5" }} lineLimit={1}>{props.title}</Text>
+      {!picker ? <Spacer minLength={6} /> : null}
+      {props.kind === "preview" ? <Image systemName="chevron.right" font={11} fontWeight="semibold"
+        foregroundStyle={{ light: "#60737D", dark: "#A7BAC3" }} /> : null}
+    </HStack>
+  )
+}
 
 function SettingsView() {
   const dismiss = Navigation.useDismiss()
@@ -789,21 +820,14 @@ function SettingsView() {
     }
   }
 
-  async function handlePreviewWidget() {
+  async function handlePreviewWidget(family: (typeof PREVIEW_SIZES)[number][1] = "systemSmall") {
+    if (busy) return
     try {
       if (typeof Widget !== "undefined" && typeof Widget.preview === "function") {
-        const sizes = [
-          ["小号", "systemSmall"], ["中号", "systemMedium"], ["大号", "systemLarge"], ["超大号 · iPad", "systemExtraLarge"],
-          ["锁屏 · 圆形", "accessoryCircular"], ["锁屏 · 矩形", "accessoryRectangular"], ["锁屏 · 单行", "accessoryInline"],
-        ] as const
-        const index: number | null = await Dialog.actionSheet({
-          title: "预览小组件", actions: sizes.map(([label]) => ({ label })),
-        })
-        if (index == null || !sizes[index]) return
         const options: Record<string, string> = {}
         accounts.forEach((account, i) => { options[`${i + 1} · ${maskMobile(account.mobile)}`] = String(i + 1) })
         await Widget.preview({
-          family: sizes[index][1],
+          family,
           parameters: selected ? { options, default: `${position + 1} · ${maskMobile(selected.mobile)}` } : undefined,
         })
         return
@@ -835,7 +859,7 @@ function SettingsView() {
   const accountHeader = (
     <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
       <Text font={13} foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.8}>
-        {`${accounts.length} 个电信账号${accounts.length > 1 ? "（滑动切换）" : ""}  ·  v${scriptVersion}`}
+        {`${accounts.length} 个电信账号  ·  v${scriptVersion}`}
       </Text>
       <Spacer />
       {selected ? (
@@ -845,6 +869,17 @@ function SettingsView() {
       ) : null}
     </HStack>
   )
+
+  const barWidth = Math.min(20, 200 / Math.max(1, accounts.length))
+  const pageIndicator = accounts.length > 1 ? (
+    <HStack spacing={Math.min(5, barWidth / 4)} frame={{ maxWidth: "infinity", alignment: "center" }}
+      padding={{ top: 3 }} accessibilityLabel={`第 ${position + 1} 个账号，共 ${accounts.length} 个`}>
+      {accounts.map((account) => (
+        <Rectangle key={account.id} frame={{ width: barWidth, height: Math.min(4, barWidth / 3) }}
+          fill={account.id === selected.id ? BLUE : { light: "#C5CDDB", dark: "#505C70" }} />
+      ))}
+    </HStack>
+  ) : undefined
 
   return (
     <NavigationStack path={path}>
@@ -867,7 +902,7 @@ function SettingsView() {
         }}
       >
         {selected ? (
-          <Section header={accountHeader}>
+          <Section header={accountHeader} footer={pageIndicator}>
             <VStack spacing={0} listRowInsets={0} listRowSeparator="hidden" frame={{ maxWidth: "infinity" }}
               listRowBackground={<RoundedRectangle cornerRadius={CARD_SHAPE.cornerRadius} fill="clear" />}>
               {/* 让系统滚动已铺好的整页，不依赖单个子视图替换时的转场。 */}
@@ -918,7 +953,35 @@ function SettingsView() {
             </NavigationLink>
           </Section>
         )}
-        <Section header={<Text font={16} fontWeight="bold" foregroundStyle={FG}>桌面小组件</Text>}>
+        <Section listRowBackground={<Rectangle fill={{ light: "#FFFFFF", dark: "#19252E" }} />} header={<Text>桌面小组件</Text>}>
+          <Button buttonStyle="plain" contentShape={{ kind: "interaction", shape: "rect" }} disabled={busy}
+            action={() => void handlePreviewWidget()}
+            contextMenu={busy ? undefined : {
+              menuItems: (
+                <Group>
+                  {PREVIEW_SIZES.map(([label, family]) => (
+                    <Button key={family} title={label} action={() => void handlePreviewWidget(family)} />
+                  ))}
+                </Group>
+              ),
+            }}>
+            <WidgetSettingLabel kind="preview" title="预览桌面小组件" disabled={busy} />
+          </Button>
+          <Picker label={<WidgetSettingLabel kind="interval" title="刷新间隔" />} pickerStyle="menu"
+            value={String(settings.refreshInterval)} disabled={busy}
+            onChanged={(value: string) => {
+              const refreshInterval = Number(value)
+              if (!busy && REFRESH_OPTIONS.some((opt) => opt.value === refreshInterval)) patchUi({ refreshInterval })
+            }}>
+            {REFRESH_OPTIONS.map((opt) => (
+              <Text key={String(opt.value)} tag={String(opt.value)}>{`${opt.value / 60}小时`}</Text>
+            ))}
+          </Picker>
+          <Button buttonStyle="plain" contentShape={{ kind: "interaction", shape: "rect" }} disabled={busy} action={() => void refreshNow(true)}>
+            <WidgetSettingLabel kind="refresh" title={busy ? "正在刷新桌面小组件…" : "立即刷新桌面小组件"} disabled={busy} />
+          </Button>
+        </Section>
+        <Section>
           <HStack spacing={6}>
             <SettingControlLabel icon="chart.pie.fill" title="显示方式" fgColor={INDIGO} bgColor={ICON_BG.indigo} />
             <Spacer minLength={0} />
@@ -928,24 +991,6 @@ function SettingsView() {
               <Text tag="used">已用</Text>
             </Picker>
           </HStack>
-          <HStack spacing={6} listRowSeparator="hidden">
-            <SettingControlLabel icon="clock" title="刷新间隔" fgColor={BLUE} bgColor={ICON_BG.blue} />
-            <Spacer minLength={0} />
-            <Picker title="刷新间隔" value={settings.refreshInterval} pickerStyle="segmented"
-              onChanged={(v: number) => patchUi({ refreshInterval: Number(v) || 180 })}>
-              {REFRESH_OPTIONS.map((opt) => <Text key={String(opt.value)} tag={opt.value}>{opt.label}</Text>)}
-            </Picker>
-          </HStack>
-          <HStack spacing={10}>
-            <Button buttonStyle="plain" action={() => void handlePreviewWidget()}>
-              <ActionLabel title="预览小组件" icon="square.grid.2x2" />
-            </Button>
-            <Button buttonStyle="plain" disabled={busy} action={() => void refreshNow(true)}>
-              <ActionLabel title={busy ? "刷新中…" : "立即刷新"} icon="arrow.clockwise" primary />
-            </Button>
-          </HStack>
-        </Section>
-        <Section>
           <NavigationLink destination={<AdvancedSettingsPage onChanged={(next) => { setSettings(next); syncAccounts() }} />}>
             <SettingIconRow icon="slider.horizontal.3" title="缓存与高级" trailing={cacheSummary} fgColor={GREEN} bgColor={ICON_BG.green} />
           </NavigationLink>

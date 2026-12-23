@@ -1,5 +1,5 @@
 // 蓝潮 · App 与桌面共享的动态颜色和套餐展示模型
-import { Capsule, GeometryReader, Rectangle, SVG, ZStack } from "scripting"
+import { Capsule, GeometryReader, Rectangle, SVG, Widget, ZStack } from "scripting"
 import { buildUsageStat, clamp01, formatFlowMB, type CarrierData } from "./telecomApi"
 
 export type DC = { light: string; dark: string }
@@ -130,6 +130,36 @@ const accountBackground = {
   dark: accountGradient("#101D39", "#1B427C"),
 }
 
+const cardInk = {
+  whiteLogo: true,
+  background: accountBackground,
+  text: "#FFFFFF",
+  detail: C("#E3EFFF", "#D3E5FF"),
+  warning: "#FFDBAC",
+  arrears: "#FFE0DF",
+  badge: "#FFFFFF",
+  badgeFill: "rgba(255,255,255,0.16)",
+  time: C("#E3EFFF", "#D3E5FF"),
+  divider: "rgba(255,255,255,0.20)",
+} as const
+
+const systemInk = {
+  whiteLogo: false,
+  background: undefined,
+  text: FG, detail: SUB, warning: ORANGE, arrears: RED,
+  badge: BLUE, badgeFill: PILL_BG,
+  time: C("#60737D", "#A7BAC3"), divider: DIVIDER,
+} as const
+
+export function desktopPalette() {
+  return Widget.isTransparentMode || Widget.isBlurMode || Widget.isTransparentBackground ? systemInk : cardInk
+}
+
+export function widgetIcon(row: Quota, whiteLogo: boolean) {
+  if (!whiteLogo) return row.tint
+  return row.tint === INDIGO ? "#E0D3FF" : row.tint === GREEN ? "#94FFE6" : "#B6E5FF"
+}
+
 const accountMark = buildOfficialTelecomSvg("#FFFFFF", 384)
 
 export function AccountBackdrop() {
@@ -143,7 +173,7 @@ export function AccountBackdrop() {
 }
 
 export function ThinDivider() {
-  return <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", minHeight: 0.5, maxHeight: 0.5 }} />
+  return <Rectangle fill={desktopPalette().divider} frame={{ maxWidth: "infinity", minHeight: 0.5, maxHeight: 0.5 }} />
 }
 
 export function LinearBar(props: { ratio: number; tint: DC }) {

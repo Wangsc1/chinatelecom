@@ -3,7 +3,7 @@
 import { AccessoryWidgetBackground, HStack, Image, Spacer, Text, VStack, Widget, ZStack } from "scripting"
 import type { UiSettings } from "../settings"
 import type { CarrierData } from "../telecomApi"
-import { FG, ORANGE, SUB, TelecomLogo, WIDGET_BG, quotas } from "../theme"
+import { desktopPalette, TelecomLogo, quotas } from "../theme"
 import { LargeLayout, MediumLayout } from "./medium"
 import { RefreshFooter } from "./refreshButton"
 import { SmallLayout } from "./small"
@@ -21,28 +21,29 @@ export function WidgetStatusCard(props: {
       </Text>
     )
   }
+  const colors = desktopPalette()
   return (
     <VStack
       alignment="center"
       spacing={6}
       padding={{ horizontal: 16, vertical: 14 }}
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-      widgetBackground={WIDGET_BG}
+      widgetBackground={colors.background}
     >
       <Spacer />
       <HStack alignment="center" spacing={6}>
         {props.isError ? (
-          <Image systemName="exclamationmark.triangle.fill" font={16} foregroundStyle={ORANGE} />
+          <Image systemName="exclamationmark.triangle.fill" font={16} foregroundStyle={colors.warning} />
         ) : (
-          <TelecomLogo size={20} />
+          <TelecomLogo size={20} white={colors.whiteLogo} />
         )}
-        <Text font={13.5} fontWeight="bold" foregroundStyle={FG} lineLimit={1}>
+        <Text font={13.5} fontWeight="bold" foregroundStyle={colors.text} lineLimit={1}>
           {props.title}
         </Text>
       </HStack>
       <Text
         font={11.5}
-        foregroundStyle={SUB}
+        foregroundStyle={colors.detail}
         lineLimit={3}
         multilineTextAlignment="center"
         minScaleFactor={0.8}
@@ -103,10 +104,11 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
     )
   }
 
-  const propsForSize = { data, rows, remaining: showRemainRatio }
+  const colors = desktopPalette()
+  const propsForSize = { data, rows, remaining: showRemainRatio, colors }
   const large = family === "systemLarge" || family === "systemExtraLarge"
   return (
-    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={WIDGET_BG}>
+    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
       <VStack spacing={0} padding={{ bottom: 14 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         {family === "systemSmall" ? <SmallLayout {...propsForSize} />
           : large ? <LargeLayout {...propsForSize} wide={family === "systemExtraLarge"} />

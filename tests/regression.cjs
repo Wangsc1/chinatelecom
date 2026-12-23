@@ -298,17 +298,28 @@ test('首页、版本、刷新档位和七种布局', async () => {
   assert.equal(cfg.APP_VERSION, require('../script.json').version)
   const sections = collect(render(), 'Section');
   assert.equal(sections.length, 3)
-  const [display, time, actionsRow] = sections[1].children
+  const [preview, time, refresh] = sections[1].children
+  assert.equal(sections[1].children.length, 3)
+  assert.deepEqual(sections[1].listRowBackground.props.fill, {light:'#FFFFFF',dark:'#19252E'})
+  const labels = [preview.props.children, time.props.label, refresh.props.children]
+  assert.deepEqual(labels.map(el => el.props.title), ['预览桌面小组件', '刷新间隔', '立即刷新桌面小组件'])
+  const rows = labels.map(el => el.type(el.props))
+  assert.deepEqual(rows.map(row => collect(row, 'Image').map(im => im.systemName)), [
+    ['rectangle.split.2x1', 'chevron.right'], ['clock'], ['arrow.clockwise']
+  ])
+  assert.deepEqual(rows.map(row => collect(row, 'Image')[0].foregroundStyle.light), ['#4175DF','#D47B18','#079988'])
+  assert.deepEqual(rows.map(row => collect(row, 'Image')[0].foregroundStyle.dark), ['#8EAFFF','#F7B564','#4DDAC0'])
+  const display = sections[2].children[0]
   assert.equal(collect(display, 'SettingControlLabel')[0].title, '显示方式')
   const style = collect(display, 'Picker')[0]
   assert.equal(style.title, '显示方式')
   assert.equal(style.pickerStyle, 'segmented')
   assert.deepEqual(style.children.map(el => el.props.children), ['剩余', '已用'])
   const picker = collect(time, 'Picker')[0]
-  assert.equal(picker.title, '刷新间隔')
-  assert.equal(picker.pickerStyle, 'segmented')
-  assert.deepEqual(picker.children.map(el => el.props.tag), [60, 120, 180])
-  assert.deepEqual(collect(actionsRow, 'ActionLabel').map(p => p.title), ['预览小组件', '立即刷新'])
+  assert.equal(picker.label.props.title, '刷新间隔')
+  assert.equal(picker.pickerStyle, 'menu')
+  assert.deepEqual(picker.children.map(el => el.props.tag), ['60','120','180'])
+  assert.deepEqual(picker.children.map(el => el.props.children), ['1小时','2小时','3小时'])
   assert.equal(collect(sections[2].children, 'SettingIconRow')[0].title, '缓存与高级')
   assert.deepEqual(cfg.REFRESH_OPTIONS.map(o => o.value), [60, 120, 180]);
   impl = async h => good(h.token === 'sim1' ? 11 : 22)
@@ -505,7 +516,7 @@ test('仅缓存不联网、不误报最新，未解锁也能读取有效快照',
     });
     seed(a, minutes);
     key.delete(pw(a.id));
-    await button(render(), '立即刷新').action();
+    await button(render(), '立即刷新桌面小组件').action();
     await flush();
     assert.match(alerts.at(-1).title, /未联网/);
     assert.match(alerts.at(-1).message, new RegExp(minutes + ' 分钟前'));
@@ -807,12 +818,11 @@ function pageChanged(home, id) {
   pager(home).scrollPosition.onChanged(id)
 }
 
-test('看板顶部仅多账号显示滑动提示；零个或单个账号不绑定滑动', () => {
+test('看板顶部只显示数量、版本和添加入口；零个或单个账号不绑定滑动', () => {
   for (const n of [0, 1, 2, 5]) {
     reset(n)
     const home = render(), sections = collect(home, 'Section'), top = sections[0].header
-    const hint = [2, 5].includes(n) ? '（滑动切换）' : ''
-    assert.equal(collect(top, 'Text')[0].children, `${n} 个电信账号${hint}  ·  v${cfg.APP_VERSION}`)
+    assert.equal(collect(top, 'Text')[0].children, `${n} 个电信账号  ·  v${cfg.APP_VERSION}`)
     assert.equal(collect(top, 'ScrollView').length, 0)
     assert.equal(collect(top, 'Button').length, 0)
     assert.equal(collect(top, 'NavigationLink').length, n ? 1 : 0)
@@ -870,7 +880,7 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   const redraw = () => { page = render(screen, false) }
   assert.match(JSON.stringify(expand(accountCard(page))), /暂无快照/)
   assert.equal(calls.length, 0)
-  await button(page, '立即刷新').action()
+  await button(page, '立即刷新桌面小组件').action()
   await flush()
   redraw()
   assert.equal(calls.length, 2)
@@ -893,7 +903,7 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
   assert.match(JSON.stringify(expand(accountCard(page))), /1 GB/)
   assert.match(JSON.stringify(expand(accountCard(page))), /20 分钟/)
-  collect(page, 'Picker').find(p => p.title === '刷新间隔').onChanged(120)
+  collect(page, 'Picker').find(p => p.label?.props.title === '刷新间隔').onChanged('120')
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 120)
   assert.equal(calls.length, 2)
@@ -902,13 +912,18 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.equal(page.props.preferredColorScheme, undefined)
   const previews = []
   Widget.preview = async opts => previews.push(opts)
-  t.after(() => { delete Widget.preview; delete Dialog.actionSheet })
-  for (const n of [0, 1, 2, 3, 4, 5, 6, null]) {
-    Dialog.actionSheet = async opts => { assert.equal(opts.actions.length, 7); return n }
-    await button(page, '预览小组件').action()
+  t.after(() => { delete Widget.preview })
+  const preview = button(page, '预览桌面小组件')
+  preview.action()
+  await flush()
+  assert.deepEqual(previews.map(o => o.family), ['systemSmall'])
+  const choices = collect(preview.contextMenu.menuItems, 'Button')
+  assert.equal(choices.length, 7)
+  for (const option of choices) {
+    option.action()
     await flush()
   }
-  assert.deepEqual(previews.map(o => o.family), ['systemSmall', 'systemMedium', 'systemLarge',
+  assert.deepEqual(previews.slice(1).map(o => o.family), ['systemSmall', 'systemMedium', 'systemLarge',
     'systemExtraLarge', 'accessoryCircular', 'accessoryRectangular', 'accessoryInline'])
   for (const {parameters} of previews) {
     const value = parameters.options[parameters.default]
@@ -925,7 +940,7 @@ test('看板遵守缓存策略，关闭缓存仍可见本轮结果，清理后�
     assert.equal(JSON.stringify(expand(home)).includes('旧快照'), !hidden)
     assert.equal(calls.length, 0)
     impl = () => good(28)
-    await button(home, '立即刷新').action()
+    await button(home, '立即刷新桌面小组件').action()
     await flush()
     assert.equal(calls.length, cache.mode === 'cache_only' ? 0 : 1)
     assert.equal(JSON.stringify(expand(render(screen, false))).includes('¥28.00'), cache.mode !== 'cache_only')
@@ -958,6 +973,7 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       const node = tree(), text = JSON.stringify(expand(node))
       assert.match(text, remaining ? /1 GB/ : /0 MB/)
       if (family.startsWith('accessory')) {
+        assert.equal(node.props.widgetBackground, undefined)
         assert.doesNotMatch(text, /2 GB|定向/)
         assert.equal(collect(node, 'Button').length, 0)
         continue
@@ -976,7 +992,23 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       assert.equal(stamp.font, 9)
       assert.equal(stamp.children, data.updateTime)
       assert.equal(stamp.monospacedDigit, true)
-      assert.deepEqual(glyph.foregroundStyle, {light:'#60737D',dark:'#A7BAC3'})
+      const bg = collect(load('theme').AccountBackdrop(), 'Rectangle')[0].fill
+      assert.equal(node.props.widgetBackground, bg)
+      assert.deepEqual(bg.light.gradient.map(s => s.color), ['#102C66','#195FD0'])
+      assert.deepEqual(bg.dark.gradient.map(s => s.color), ['#101D39','#1B427C'])
+      assert(collect(node,'Text').some(p => p.foregroundStyle === '#FFFFFF'))
+      assert(!collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
+      for (const mode of ['isBlurMode','isTransparentMode','isTransparentBackground']) {
+        Widget[mode] = true
+        try {
+          const transparent = tree()
+          assert.equal(transparent.props.widgetBackground, undefined)
+          assert(!collect(transparent,'VStack').some(v => v.background?.type.name === 'Tide'))
+          assert.deepEqual(collect(collect(transparent,'Button')[0].children,'Image')[0].foregroundStyle,
+            {light:'#60737D',dark:'#A7BAC3'})
+        } finally { delete Widget[mode] }
+      }
+      assert.deepEqual(glyph.foregroundStyle, {light:'#E3EFFF',dark:'#D3E5FF'})
       assert.deepEqual(stamp.foregroundStyle, glyph.foregroundStyle)
       const [content, footer] = node.props.children
       assert.equal(content.props.padding.bottom, 14)
@@ -998,10 +1030,6 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       if (family === 'systemLarge' || family === 'systemExtraLarge') {
         assert.deepEqual(collect(content, 'Gauge').map(({value, tint}) => ({value, tint})), bars)
         assert.equal(content.props.children.type, family === 'systemExtraLarge' ? 'HStack' : 'VStack')
-        assert(collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
-        Widget.isBlurMode = true
-        assert(!collect(tree(),'VStack').some(v => v.background?.type.name === 'Tide'))
-        Widget.isBlurMode = false
       }
     }
   }
@@ -1080,7 +1108,7 @@ test('两张完整卡片同时在轨道上，各占一屏；翻页、刷新、�
   check('id1')
   pageChanged(page, 'id2')
   check('id2')
-  button(page, '立即刷新').action()
+  button(page, '立即刷新桌面小组件').action()
   await flush()
   check('id2')
   collect(page, 'Picker').find(p => p.title === '显示方式').onChanged('used')
@@ -1178,7 +1206,7 @@ test('电信水印卡只有一个整卡编辑入口，空快照、话费及套�
     return JSON.stringify(expand(card))
   }
   assert.match(check('id1'), /暂无快照/)
-  button(page, '立即刷新').action()
+  button(page, '立即刷新桌面小组件').action()
   await flush()
   page = render(screen, false)
   assert.match(check('id1'), /通用流量/)
@@ -1220,4 +1248,69 @@ test('无箭头卡片进入对应账号；失败和取消停留，保存及确�
     assert.equal(exit, 0)
     assert.deepEqual(home.props.path.value, [])
   }
+})
+
+test('AI 同款小组件设置：恢复原刷新间隔，切换重载，刷新时三行禁用，结束后恢复', async () => {
+  reset(1, {}, 180)
+  const rows = page => collect(page, 'Section')[1].children.map(el => el.props)
+  let page = render()
+  assert.equal(rows(page)[1].value, '180')
+  for (const minutes of ['60', '120', '180']) {
+    rows(page)[1].onChanged(minutes)
+    page = render(screen, false)
+    assert.equal(rows(page)[1].value, minutes)
+    assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, Number(minutes))
+  }
+  assert.equal(reloads, 3)
+  assert.equal(calls.length, 0)
+  let finish
+  impl = () => new Promise(resolve => {finish = resolve})
+  rows(page)[2].action()
+  await flush()
+  const loading = rows(render(screen, false))
+  assert(loading.every(row => row.disabled))
+  assert.equal(loading[2].children.props.title, '正在刷新桌面小组件…')
+  assert.equal(loading[0].contextMenu, undefined)
+  loading[1].onChanged('60')
+  loading[2].action()
+  assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 180)
+  assert.equal(calls.length, 1)
+  finish(good())
+  await flush()
+  assert(rows(render(screen, false)).every(row => !row.disabled))
+  assert.equal(reloads, 4)
+})
+
+test('矩形分页条只在多账号时出现；当前账号高亮，翻页、增删后联动', () => {
+  const { BLUE } = load('theme')
+  function check(home, count, current) {
+    const [card, desktop] = collect(home, 'Section')
+    assert.equal(desktop.header.props.children, '桌面小组件')
+    if (count < 2) return assert.equal(card.footer, undefined)
+    assert.equal(card.footer.props.frame.alignment, 'center')
+    const bars = collect(card.footer, 'Rectangle')
+    assert.equal(bars.length, count)
+    assert(bars.every(p => p.frame.width > p.frame.height))
+    assert.deepEqual(bars.map(p => p.fill === BLUE), bars.map((_,i) => i === current))
+    assert.equal(card.footer.props.accessibilityLabel, `第 ${current + 1} 个账号，共 ${count} 个`)
+  }
+  reset(0)
+  check(render(), 0)
+  reset(1)
+  check(render(), 1)
+  reset(3)
+  let home = render()
+  check(home, 3, 0)
+  pageChanged(home, 'id2')
+  home = render(screen, false)
+  check(home, 3, 1)
+  const change = dest(collect(home,'Section')[0].header, 0).props.onChanged
+  st.get(ak).push({id:'id4',mobile:'10000000004',name:'sim4',deviceID:''})
+  change()
+  home = render(screen, false)
+  check(home, 4, 3)
+  st.get(ak).splice(1)
+  dest(collect(home,'Section')[0].header, 0).props.onChanged()
+  check(render(screen, false), 1)
+  assert.equal(calls.length, 0)
 })
