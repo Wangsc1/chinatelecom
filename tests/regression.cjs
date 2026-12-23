@@ -122,6 +122,7 @@ const S = new Proxy({
     },
     exit() {}
   },
+  useColorScheme: () => 'light',
   useRef: x => ({
     current: x
   }),
@@ -293,10 +294,15 @@ test('首页、版本、刷新档位和七种布局', async () => {
   reset(2);
   assert.equal(cfg.APP_VERSION, require('../script.json').version)
   const sections = collect(render(), 'Section');
-  assert.equal(sections.length, 2)
-  assert.deepEqual(sections[1].children.map(c => (c.props.label ?? c.props.children).props.title), [
-    '显示剩余比例', '刷新间隔', '预览桌面小组件', '立即刷新桌面小组件'
-  ])
+  assert.equal(sections.length, 3)
+  const [toggle, time, actionsRow] = sections[1].children
+  assert.equal(toggle.props.children.props.title, '显示剩余比例')
+  const picker = collect(time, 'Picker')[0]
+  assert.equal(picker.title, '刷新间隔')
+  assert.equal(picker.pickerStyle, 'segmented')
+  assert.deepEqual(picker.children.map(el => el.props.tag), [60, 120, 180])
+  assert.deepEqual(collect(actionsRow, 'ActionLabel').map(p => p.title), ['预览小组件', '立即刷新'])
+  assert.equal(collect(sections[2].children, 'SettingIconRow')[0].title, '缓存与高级')
   assert.deepEqual(cfg.REFRESH_OPTIONS.map(o => o.value), [60, 120, 180]);
   impl = async h => good(h.token === 'sim1' ? 11 : 22)
   await actions.perform({
@@ -492,7 +498,7 @@ test('仅缓存不联网、不误报最新，未解锁也能读取有效快照',
     });
     seed(a, minutes);
     key.delete(pw(a.id));
-    await button(render(), '立即刷新桌面小组件').action();
+    await button(render(), '立即刷新').action();
     await flush();
     assert.match(alerts.at(-1).title, /未联网/);
     assert.match(alerts.at(-1).message, new RegExp(minutes + ' 分钟前'));
@@ -749,5 +755,126 @@ test('重命名和备用槽写入都失败时仍能读取上一次有效文件',
   } finally {
     FileManager.renameSync = rename
     FileManager.writeAsStringSync = write
+  }
+})
+
+test('看板切换双账号、切换用量口径与间隔，七种预览默认选中当前号码', async t => {
+  reset(2)
+  const [first, second] = cfg.loadTelecomAccounts()
+  impl = async h => h.token === 'sim1' ? good(34) : body({
+    balanceInfo: { indexBalanceDataInfo: { balance: 76 } },
+    flowInfo: { commonFlow: { balance: 3145728, used: 1048576 } },
+    voiceInfo: { voiceDataInfo: { balance: 80, used: 20 } },
+  })
+  let page = render()
+  const redraw = () => { page = render(screen, false) }
+  assert.match(JSON.stringify(expand(page)), /暂无快照/)
+  assert.equal(calls.length, 0)
+  await button(page, '立即刷新').action()
+  await flush()
+  redraw()
+  assert.equal(calls.length, 2)
+  assert.match(JSON.stringify(expand(page)), /¥34.00/)
+  const header = collect(page, 'Section')[0].header
+  assert.equal(dest(header, 0).props.account, undefined)
+  assert.equal(dest(page, 0).props.account.id, first.id)
+  collect(header, 'Button')[1].action()
+  redraw()
+  assert.equal(dest(page, 0).props.account.id, second.id)
+  const text = JSON.stringify(expand(page))
+  assert.match(text, /¥76.00/)
+  assert.match(text, /3 GB/)
+  assert.doesNotMatch(text, /定向|¥34.00|10000000002|dummy/)
+  const panel = collect(page, 'UsagePanel')[0]
+  assert.deepEqual(collect(collect(page, 'Section')[0].children[1].type(panel), 'LinearBar').map(x => x.ratio), [0.75, 0.8])
+  panel.onToggle()
+  redraw()
+  assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
+  assert.match(JSON.stringify(expand(page)), /1 GB/)
+  assert.match(JSON.stringify(expand(page)), /20 分钟/)
+  collect(page, 'Picker')[0].onChanged(120)
+  redraw()
+  assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 120)
+  assert.equal(calls.length, 2)
+  const top = collect(page, 'Form')[0].toolbar.primaryAction
+  collect(top, 'Button')[0].action()
+  redraw()
+  assert.equal(page.props.preferredColorScheme, 'dark')
+  const previews = []
+  Widget.preview = async opts => previews.push(opts)
+  t.after(() => { delete Widget.preview; delete Dialog.actionSheet })
+  for (const n of [0, 1, 2, 3, 4, 5, 6, null]) {
+    Dialog.actionSheet = async opts => { assert.equal(opts.actions.length, 7); return n }
+    await button(page, '预览小组件').action()
+    await flush()
+  }
+  assert.deepEqual(previews.map(o => o.family), ['systemSmall', 'systemMedium', 'systemLarge',
+    'systemExtraLarge', 'accessoryCircular', 'accessoryRectangular', 'accessoryInline'])
+  for (const {parameters} of previews) {
+    const value = parameters.options[parameters.default]
+    assert.equal(cfg.resolveAccountForWidget([first, second], value).account.id, second.id)
+  }
+})
+
+test('看板遵守缓存策略，关闭缓存仍可见本轮结果，清理后不复用旧数据', async () => {
+  for (const cache of [{enabled:false}, {mode:'network_only'}, {mode:'auto'}, {mode:'cache_only'}]) {
+    const a = reset(1, cache)
+    seed(a, 300)
+    const home = render()
+    const hidden = cache.enabled === false || cache.mode === 'network_only'
+    assert.equal(JSON.stringify(expand(home)).includes('旧快照'), !hidden)
+    assert.equal(calls.length, 0)
+    impl = () => good(28)
+    await button(home, '立即刷新').action()
+    await flush()
+    assert.equal(calls.length, cache.mode === 'cache_only' ? 0 : 1)
+    assert.equal(JSON.stringify(expand(render(screen, false))).includes('¥28.00'), cache.mode !== 'cache_only')
+    if (cache.enabled === false) assert.equal(st.get(ck(a.id)).data.fee.balance, '88.00')
+    api.clearAllTelecomCache(false)
+    dest(home, -1).props.onChanged(cfg.loadChinaTelecomSettings())
+    assert.match(JSON.stringify(expand(render(screen, false))), /暂无快照/)
+  }
+})
+
+test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取舍', async t => {
+  const a = reset()
+  impl = () => good()
+  const {data} = await api.loadAccountCarrierData(a)
+  t.after(() => { delete Widget.isBlurMode; delete Widget.displaySize })
+  Widget.displaySize = { width: 292, height: 141 }
+  function mount(el) {
+    if (Array.isArray(el)) return el.map(mount)
+    if (!el?.props) return el
+    if (typeof el.type === 'function') return mount(el.type(el.props))
+    return { type: el.type, props: { ...el.props, children: mount(el.props.children) } }
+  }
+  for (const family of ['systemSmall','systemMedium','systemLarge','systemExtraLarge',
+    'accessoryInline','accessoryCircular','accessoryRectangular']) {
+    Widget.family = family
+    for (const remaining of [false, true]) {
+      const tree = () => mount(renderer.WidgetRoot({data, ui: {showRemainRatio:remaining}}))
+      const node = tree(), text = JSON.stringify(expand(node))
+      assert.match(text, remaining ? /1 GB/ : /0 MB/)
+      if (family.startsWith('accessory')) {
+        assert.doesNotMatch(text, /2 GB|定向/)
+        assert.equal(collect(node, 'Button').length, 0)
+        continue
+      }
+      assert.equal(collect(node, 'Button')[0].intent.accountId, a.id)
+      assert.match(text, remaining ? /70 分钟/ : /30 分钟/)
+      if (family === 'systemSmall') assert.match(text, /0001/)
+      else {
+        const medium = family === 'systemMedium'
+        const values = collect(node, medium ? 'ProgressView' : 'Gauge').map(p => p.value)
+        assert.deepEqual(values, remaining ? [1,1,0.7] : [0,0,0.3])
+        if (!medium) {
+          assert.equal(node.type, family === 'systemExtraLarge' ? 'HStack' : 'VStack')
+          assert(collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
+          Widget.isBlurMode = true
+          assert(!collect(tree(),'VStack').some(v => v.background?.type.name === 'Tide'))
+          Widget.isBlurMode = false
+        }
+      }
+    }
   }
 })

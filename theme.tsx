@@ -1,58 +1,76 @@
-// theme.tsx — 中国电信一体通透画布视觉系统（无内层套框，极细分隔线 + 官方矢量标志）
-
+// 蓝潮 · App 与桌面共享的动态颜色和套餐展示模型
 import { ProgressView, Rectangle, SVG } from "scripting"
-import { clamp01 } from "./telecomApi"
+import { buildUsageStat, clamp01, formatFlowMB, type CarrierData } from "./telecomApi"
 
 export type DC = { light: string; dark: string }
 const C = (light: string, dark: string): DC => ({ light, dark })
 
-// 渐变背景：浅色左上近白→右下冰蓝；深色蓝灰→蓝绿
-export const WIDGET_BG = {
-  light: {
-    gradient: [
-      { color: "#FAFDFE", location: 0 },
-      { color: "#F2F8FC", location: 0.45 },
-      { color: "#DAEDF9", location: 0.75 },
-      { color: "#ADD9F3", location: 1 },
-    ],
-    startPoint: { x: 0.3, y: 0 },
-    endPoint: { x: 0.7, y: 1 },
-  },
-  dark: {
-    gradient: [
-      { color: "#25282F", location: 0 },
-      { color: "#232731", location: 0.45 },
-      { color: "#28303F", location: 0.75 },
-      { color: "#335A76", location: 1 },
-    ],
-    startPoint: { x: 0.3, y: 0 },
-    endPoint: { x: 0.7, y: 1 },
-  },
-} as any
+export const WIDGET_BG = C("#FFFFFF", "#192439")
+export const FG = C("#112444", "#F4F8FF")
+export const SUB = C("#60728E", "#A2B3CD")
+const DIVIDER = C("#E8EEF6", "#2B384D")
+export const PILL_BG = C("#EAF2FF", "#243957")
+export const BLUE = C("#1161E9", "#8DBEFF")
+export const GREEN = C("#008976", "#3FDAC3")
+export const INDIGO = C("#7750EC", "#B19AFF")
+export const ORANGE = C("#C55708", "#FFAD48")
+export const RED = C("#D32F46", "#FF7F8E")
 
-// 文字与极细分界线
-export const FG = C("#111827", "#F8FAFC")
-export const SUB = C("#64748B", "#94A3B8")
-export const TERTIARY = C("#94A3B8", "#64748B")
-const DIVIDER = C("rgba(15, 23, 42, 0.08)", "rgba(255, 255, 255, 0.10)")
-export const PILL_BG = C("rgba(118, 118, 128, 0.12)", "rgba(142, 142, 147, 0.22)")
+export type Quota = {
+  title: string
+  icon: string
+  tint: DC
+  value: string
+  total: string
+  ratio: number | null
+}
 
-// 语义强调色（克制高对比）
-export const BLUE = C("#0055A6", "#4DA8FF")
-export const GREEN = C("#16A34A", "#30D158")
-export const INDIGO = C("#6D28D9", "#A78BFA")
-export const ORANGE = C("#EA580C", "#FF9F0A")
-export const RED = C("#DC2626", "#FF453A")
+export function quotas(data: CarrierData, remaining: boolean): Quota[] {
+  const rows: Quota[] = []
+  function add(item: CarrierData["flow"] | CarrierData["voice"], title: string, icon: string, tint: DC, voice = false) {
+    const stat = buildUsageStat(item.total, item.used, remaining)
+    function display(n: number) {
+      if (voice) return `${n.toFixed(0)} 分钟`
+      const flow = formatFlowMB(n)
+      return `${Number(flow.balance)} ${flow.unit}`
+    }
+    const knownTotal = !item.unavailable && stat.total > 0
+    rows.push({
+      title, icon, tint,
+      value: item.unavailable ? "—" : display(stat.display),
+      total: knownTotal ? display(stat.total) : "",
+      ratio: knownTotal ? stat.ratio : null,
+    })
+  }
+  add(data.flow, "通用流量", "arrow.up.arrow.down", C("#1C74FB", "#54ACFF"))
+  if (data.otherFlow && data.otherFlow.total > 0) add(data.otherFlow, "定向流量", "sparkles", INDIGO)
+  add(data.voice, "语音", "phone.fill", GREEN, true)
+  return rows
+}
 
-export const metricThemes = {
-  fee: { tint: BLUE, icon: "yensign.circle.fill" },
-  flow: { tint: GREEN, icon: "antenna.radiowaves.left.and.right" },
-  flowDir: { tint: INDIGO, icon: "sparkles" },
-  voice: { tint: ORANGE, icon: "phone.fill" },
-  danger: { tint: RED, icon: "exclamationmark.triangle.fill" },
-} as const
+// 与设计稿相同的双层光波，使用内联 SVG 避免下载或依赖运行时绘图库。
+function tideSvg(start: string, middle: string, end: string) {
+  const lines = Array.from({ length: 42 }, (_, i) =>
+    `<path d="M72 ${170+i} C187 ${153-i*3.1} 204 ${35+i*4} 284 ${64+i*1.1} S357 ${111-i*3.4} 406 ${42-i*2.7}" opacity="${(0.1+0.43*Math.sin(i/9)**4).toFixed(2)}"/>`,
+  ).join("")
+  const rays = Array.from({ length: 24 }, (_, i) =>
+    `<path d="M154 148 Q248 ${149-i*4} 369 ${9+i*3.7}" opacity="0.22"/>`,
+  ).join("")
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="420" viewBox="0 0 350 140">
+    <defs><linearGradient id="sea" x2="100%" y2="30%"><stop stop-color="${start}" offset="0"/><stop stop-color="${middle}" offset="0.54"/><stop stop-color="${end}" offset="1"/></linearGradient></defs>
+    <rect width="350" height="140" fill="url(#sea)"/>
+    <g fill="none" stroke="#B6EEFF" stroke-width="0.82">${lines}${rays}<circle cx="258" cy="69" r="7" opacity="0.4"/></g>
+    <circle cx="258" cy="69" r="3" fill="white"/><circle cx="313" cy="102" r="2" fill="white"/></svg>`
+}
 
-export type MetricTheme = (typeof metricThemes)[keyof typeof metricThemes]
+const tide = {
+  light: tideSvg("#113CC3", "#1062F2", "#258EED"),
+  dark: tideSvg("#162D72", "#164AB1", "#1A7FCE"),
+}
+
+export function Tide() {
+  return <SVG code={tide} resizable frame={{ maxWidth: "infinity", maxHeight: "infinity" }} />
+}
 
 // 中国电信官方双 C 环徽标精确矢量路径
 const TELECOM_PATH_1 =
@@ -66,26 +84,17 @@ function buildOfficialTelecomSvg(color: string): string {
 }
 
 const TELECOM_SVG = {
-  light: buildOfficialTelecomSvg("#0055A6"),
-  dark: buildOfficialTelecomSvg("#56AEFF"),
+  light: buildOfficialTelecomSvg("#1161E9"),
+  dark: buildOfficialTelecomSvg("#8DBEFF"),
 }
 
-export function TelecomLogo(props: { size?: number }) {
+export function TelecomLogo(props: { size?: number; white?: boolean }) {
   const size = props.size ?? 16
-  return <SVG code={TELECOM_SVG} resizable frame={{ width: size, height: size }} />
+  return <SVG code={props.white ? buildOfficialTelecomSvg("#FFFFFF") : TELECOM_SVG} resizable frame={{ width: size, height: size }} />
 }
 
 export function ThinDivider() {
-  return <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", height: 0.5 }} />
-}
-
-export function VerticalDivider(props: { height?: number }) {
-  return (
-    <Rectangle
-      fill={DIVIDER}
-      frame={props.height ? { width: 0.5, height: props.height } : { width: 0.5, maxHeight: "infinity" }}
-    />
-  )
+  return <Rectangle fill={DIVIDER} frame={{ maxWidth: "infinity", minHeight: 0.5, maxHeight: 0.5 }} />
 }
 
 export function LinearBar(props: { ratio: number; tint: DC }) {
