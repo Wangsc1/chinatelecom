@@ -61,42 +61,6 @@ export function quotas(data: CarrierData, remaining: boolean): Quota[] {
   return rows
 }
 
-// 将弧面留在右侧，避免缩放到短标题栏时遮挡号码和余额。
-function tideSvg(start: string, middle: string, end: string, light: string, glass: string) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="420" viewBox="0 0 350 140" preserveAspectRatio="none">
-    <defs>
-      <linearGradient id="base" x1="0%" y1="0%" x2="100%" y2="36%">
-        <stop offset="0" stop-color="${start}"/><stop offset="0.64" stop-color="${middle}"/>
-        <stop offset="1" stop-color="${end}"/>
-      </linearGradient>
-      <linearGradient id="arc" x1="10%" y1="94%" x2="91%" y2="7%">
-        <stop offset="0" stop-color="${light}" stop-opacity="0.72"/>
-        <stop offset="0.53" stop-color="${glass}" stop-opacity="0.34"/>
-        <stop offset="1" stop-color="${end}" stop-opacity="0.05"/>
-      </linearGradient>
-      <linearGradient id="rim" x1="10%" y1="50%" x2="98%" y2="72%">
-        <stop offset="0" stop-color="${light}" stop-opacity="0.04"/>
-        <stop offset="0.72" stop-color="${glass}" stop-opacity="0.28"/>
-        <stop offset="1" stop-color="${light}" stop-opacity="0.65"/>
-      </linearGradient>
-    </defs>
-    <rect width="350" height="140" fill="url(#base)"/>
-    <path d="M174 151 C180 67 266 -5 375 -9 L375 32 C289 31 230 84 219 151Z" fill="url(#arc)"/>
-    <path d="M174 151 C180 67 266 -5 375 -9" fill="none" stroke="${light}" stroke-opacity="0.28" stroke-width="0.8"/>
-    <path d="M118 160 C226 153 319 87 313 -23 L368 -23 C376 108 275 166 171 174Z" fill="url(#rim)"/>
-    <path d="M118 160 C226 153 319 87 313 -23" fill="none" stroke="${light}" stroke-opacity="0.38" stroke-width="0.8"/>
-  </svg>`
-}
-
-const tide = {
-  light: tideSvg("#102C66", "#164FAA", "#183F95", "#A4ECFF", "#6EAEFF"),
-  dark: tideSvg("#101D39", "#163462", "#11284F", "#559FD5", "#617FDC"),
-}
-
-export function Tide() {
-  return <SVG code={tide} resizable frame={{ maxWidth: "infinity", maxHeight: "infinity" }} />
-}
-
 // 中国电信官方双 C 环徽标精确矢量路径
 const TELECOM_PATH_1 =
   "M 1014.2288,261 C 1014.2288,261 986.22877,230 949.22877,230 C 949.22877,230 868.22877,230 813.22877,405 C 813.22877,405 766.22877,558 766.22877,785 C 766.22877,785 766.22877,999 810.22877,1150 C 810.22877,1150 854.22877,1303 918.22877,1303 C 918.22877,1303 963.22877,1303 1001.2288,1219 C 1001.2288,1219 1039.2288,1135 1055.2288,998 L 1175.2288,968 C 1175.2288,968 1144.2288,1223 1048.2288,1388 C 1048.2288,1388 949.22877,1554 824.22877,1554 C 824.22877,1554 674.22877,1554 568.22877,1329 C 568.22877,1329 462.22877,1104 462.22877,785 C 462.22877,785 462.22877,466 568.22877,239 C 568.22877,239 674.22877,13 824.22877,13 C 824.22877,13 974.22877,13 1081.2288,243 L 1014.2288,261"
@@ -144,12 +108,13 @@ export function desktopPalette() {
 
 const accountMark = buildOfficialTelecomSvg("#FFFFFF", 384)
 
-export function AccountBackdrop() {
+export function AccountBackdrop({ compact = false }: { compact?: boolean } = {}) {
+  const size = compact ? 64 : 122
   return (
     <ZStack alignment="trailing" clipped>
       <Rectangle fill={accountBackground} />
       <SVG code={accountMark} resizable opacity={0.19}
-        frame={{ width: 122, height: 122 }} padding={{ trailing: 12 }} />
+        frame={{ width: size, height: size }} padding={{ trailing: compact ? 16 : 12 }} />
     </ZStack>
   )
 }

@@ -1481,3 +1481,27 @@ test('仅网络不受自动模式失败冷却限制，手动超时不得将已�
   assert.equal(view.el.props.refreshStatus, undefined)
   assert.equal(calls.length, 2)
 })
+
+test('缓存与高级蓝卡复用首页的电信水印，保留左侧图标和缓存状态文案', () => {
+  const home = load('theme').AccountBackdrop()
+  assert.deepEqual(collect(home, 'SVG')[0].frame, {width:122, height:122})
+  for (const [cache, title, detail] of [
+    [{}, '缓存有效期 · 1 小时', '网络异常时可使用 1 天 内的快照'],
+    [{enabled:false}, '缓存已关闭', '刷新时直接联网查询'],
+    [{mode:'cache_only'}, '缓存有效期 · 1 小时', '仅读取本地快照，不会联网'],
+  ]) {
+    reset(1, cache)
+    const page = render(dest(render(), -1))
+    const header = collect(page, 'Section')[0].children
+    const banner = header.type(header.props)
+    assert.deepEqual(collect(banner, 'TelecomLogo'), [{white:true,size:21}])
+    assert.deepEqual(collect(banner, 'Text').map(t => t.children), [title, detail])
+    const bg = banner.props.background
+    const layer = bg.type(bg.props)
+    assert.deepEqual(collect(layer, 'Rectangle')[0].fill, collect(home, 'Rectangle')[0].fill)
+    const mark = collect(layer, 'SVG')[0]
+    assert.equal(mark.code, collect(home, 'SVG')[0].code)
+    assert.deepEqual(mark.frame, {width:64, height:64})
+    assert(mark.padding.trailing + mark.frame.width < banner.props.padding.trailing)
+  }
+})

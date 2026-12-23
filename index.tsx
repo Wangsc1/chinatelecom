@@ -60,7 +60,7 @@ import {
   maskMobile,
   refreshAllAccounts,
 } from "./telecomApi"
-import { AccountBackdrop, BLUE, FG, GREEN, INDIGO, ORANGE, PILL_BG, RED, SUB, TelecomLogo, Tide, LinearBar, quotas, WIDGET_BG, type DC } from "./theme"
+import { AccountBackdrop, BLUE, FG, GREEN, INDIGO, ORANGE, PILL_BG, RED, SUB, TelecomLogo, LinearBar, quotas, WIDGET_BG, type DC } from "./theme"
 
 declare const Dialog: any
 
@@ -242,8 +242,8 @@ async function confirmDelete(account: TelecomAccount, active: () => boolean, onC
 
 function BlueHeader(props: { title: string; detail: string }) {
   return (
-    <VStack alignment="leading" spacing={7} padding={16} frame={{ maxWidth: "infinity", alignment: "leading" }}
-      background={<Tide />} listRowInsets={0} listRowSeparator="hidden">
+    <VStack alignment="leading" spacing={7} padding={{ vertical: 16, leading: 16, trailing: 84 }}
+      frame={{ maxWidth: "infinity", alignment: "leading" }} background={<AccountBackdrop compact />} listRowInsets={0} listRowSeparator="hidden">
       <HStack spacing={7}>
         <TelecomLogo white size={21} />
         <Text font={16} fontWeight="bold" foregroundStyle="white" lineLimit={1}>{props.title}</Text>
