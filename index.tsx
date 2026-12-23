@@ -3,7 +3,6 @@
 import {
   Button,
   Capsule,
-  DragGesture,
   Form,
   HStack,
   Image,
@@ -14,6 +13,7 @@ import {
   Picker,
   RoundedRectangle,
   Script,
+  ScrollView,
   Section,
   SecureField,
   Spacer,
@@ -692,11 +692,6 @@ function ActionLabel(props: { title: string; icon: string; primary?: boolean; la
   )
 }
 
-const canSlide = typeof Animation !== "undefined" && typeof Animation.easeOut === "function" &&
-  typeof Transition !== "undefined" && typeof Transition.pushFrom === "function"
-
-type Selection = { id: string; edge: "leading" | "trailing"; turn: number }
-
 const CARD_SHAPE = { type: "rect", cornerRadius: 20, style: "continuous" } as const
 
 function SettingsView() {
@@ -707,34 +702,22 @@ function SettingsView() {
   const [accounts, setAccounts] = useState<TelecomAccount[]>(() => loadTelecomAccounts())
   const [busy, setBusy] = useState<boolean>(false)
 
-  const [selection, setSelection] = useState<Selection>({ id: "", edge: "trailing", turn: 0 })
-  const selectedId = selection.id
-  const slide = canSlide ? Transition.pushFrom(selection.edge) : undefined
-  const motion = canSlide ? { animation: Animation.easeOut(0.24), value: selection.turn } : undefined
+  const [selectedId, setSelectedId] = useState("")
   const [readings, setReadings] = useState<Record<string, Reading>>({})
   const generation = useRef(0)
   const selected = accounts.find((a) => a.id === selectedId) ?? accounts[0]
   const position = accounts.indexOf(selected)
-  const snapshot = selected ? dashboardSnapshot(selected, settings.cache, settings.refreshInterval) : null
-  const direct = selected && readings[selected.id]
-  const reading = snapshot && (!direct || (direct.data && (snapshot.data.updatedAt ?? 0) > (direct.data.updatedAt ?? 0)))
-    ? snapshot : direct || null
 
-  function accountSwipe() {
-    if (accounts.length < 2) return {}
-    const options = { minDistance: 12, coordinateSpace: "global" as const }
-    function onEnded({ translation }: { translation: { width: number; height: number } }) {
-      const { width, height } = translation
-      if (Math.abs(width) < 20 || Math.abs(width) < Math.abs(height) * 1.5) return
-      const next = accounts[position + (width < 0 ? 1 : -1)]
-      if (!next) return
-      setSelection({ id: next.id, edge: width < 0 ? "trailing" : "leading", turn: selection.turn + 1 })
-    }
-    // 与表单滚动同时识别，只有松手时横向位移足够才切换一次。
-    if (typeof DragGesture === "function") {
-      return { simultaneousGesture: DragGesture(options).onEnded(onEnded) }
-    }
-    return { onDragGesture: { ...options, onEnded } }
+  function readingFor(account: TelecomAccount): Reading | null {
+    const snapshot = dashboardSnapshot(account, settings.cache, settings.refreshInterval)
+    const direct = readings[account.id]
+    if (!direct) return snapshot
+    if (snapshot && direct.data && (snapshot.data.updatedAt ?? 0) > (direct.data.updatedAt ?? 0)) return snapshot
+    return direct
+  }
+
+  function onPageChanged(id: string | number | null) {
+    if (typeof id === "string" && id !== selected?.id && accounts.some((a) => a.id === id)) setSelectedId(id)
   }
 
   function syncAccounts() {
@@ -744,7 +727,7 @@ function SettingsView() {
     setAccounts(next)
     const added = next.find((a) => !accounts.some((existing) => existing.id === a.id))
     if (added || !next.some((a) => a.id === selectedId)) {
-      setSelection((current) => ({ ...current, id: added?.id ?? "" }))
+      setSelectedId(added?.id ?? "")
     }
   }
 
@@ -887,33 +870,44 @@ function SettingsView() {
           <Section header={accountHeader}>
             <VStack spacing={0} listRowInsets={0} listRowSeparator="hidden" frame={{ maxWidth: "infinity" }}
               listRowBackground={<RoundedRectangle cornerRadius={CARD_SHAPE.cornerRadius} fill="clear" />}>
-              <Button buttonStyle="plain" contentShape="rect" frame={{ maxWidth: "infinity" }} action={() => path.setValue([selected.id])}>
-                {/* 固定视口裁剪整个过渡，避免移动的卡片在边缘露出直角。 */}
-                <ZStack frame={{ maxWidth: "infinity" }} animation={motion} clipShape={CARD_SHAPE}>
-                  <VStack key={selected.id} transition={slide} spacing={0} frame={{ maxWidth: "infinity" }} contentShape="rect"
-                    background={<RoundedRectangle cornerRadius={CARD_SHAPE.cornerRadius} fill={WIDGET_BG} />} clipShape={CARD_SHAPE}>
-                    <VStack alignment="leading" spacing={7} foregroundStyle="white" padding={{ horizontal: 18, vertical: 16 }}
-                      frame={{ maxWidth: "infinity", alignment: "leading" }} background={<AccountBackdrop />} contentShape="rect" {...accountSwipe()}>
-                      <HStack spacing={7}>
-                        <TelecomLogo white size={23} />
-                        <Text font={15} fontWeight="semibold" monospacedDigit>{maskMobile(selected.mobile)}</Text>
-                        <Spacer />
-                      </HStack>
-                      <Text font={12}>
-                        {reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}{reading?.stale ? " · 旧快照" : ""}
-                      </Text>
-                      <Text font={37} fontWeight="bold" lineLimit={1} minScaleFactor={0.55} monospacedDigit>
-                        {reading?.data ? `¥${reading.data.fee.balance}` : "—"}
-                      </Text>
-                    </VStack>
-                    <VStack padding={{ horizontal: 18, vertical: 14 }} frame={{ maxWidth: "infinity", alignment: "leading" }}
-                      contentShape="rect" {...accountSwipe()}>
-                      <UsagePanel reading={reading} remaining={settings.showRemainRatio}
-                        localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"} />
-                    </VStack>
-                  </VStack>
-                </ZStack>
-              </Button>
+              {/* 让系统滚动已铺好的整页，不依赖单个子视图替换时的转场。 */}
+              <ScrollView axes="horizontal" scrollIndicator="hidden" scrollTargetBehavior="paging"
+                scrollDisabled={accounts.length < 2} scrollBounceBehavior={{ behavior: "basedOnSize", axes: "horizontal" }}
+                scrollPosition={{ value: selected.id, anchor: "center", onChanged: onPageChanged }}
+                frame={{ maxWidth: "infinity" }} fixedSize={{ horizontal: false, vertical: true }} clipShape={CARD_SHAPE}>
+                <HStack spacing={0} alignment="top" scrollTargetLayout>
+                  {accounts.map((account) => {
+                    const reading = readingFor(account)
+                    return (
+                      <Button key={account.id} buttonStyle="plain" contentShape="rect" action={() => path.setValue([account.id])}
+                        containerRelativeFrame={{ axes: "horizontal", count: 1, span: 1, spacing: 0 }}>
+                        <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" }} contentShape="rect"
+                          background={<RoundedRectangle cornerRadius={CARD_SHAPE.cornerRadius} fill={WIDGET_BG} />} clipShape={CARD_SHAPE}>
+                          <VStack alignment="leading" spacing={7} foregroundStyle="white" padding={{ horizontal: 18, vertical: 16 }}
+                            frame={{ maxWidth: "infinity", alignment: "leading" }} background={<AccountBackdrop />} contentShape="rect">
+                            <HStack spacing={7}>
+                              <TelecomLogo white size={23} />
+                              <Text font={15} fontWeight="semibold" monospacedDigit>{maskMobile(account.mobile)}</Text>
+                              <Spacer />
+                            </HStack>
+                            <Text font={12}>
+                              {reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}{reading?.stale ? " · 旧快照" : ""}
+                            </Text>
+                            <Text font={37} fontWeight="bold" lineLimit={1} minScaleFactor={0.55} monospacedDigit>
+                              {reading?.data ? `¥${reading.data.fee.balance}` : "—"}
+                            </Text>
+                          </VStack>
+                          <VStack padding={{ horizontal: 18, vertical: 14 }} frame={{ maxWidth: "infinity", alignment: "leading" }}
+                            contentShape="rect">
+                            <UsagePanel reading={reading} remaining={settings.showRemainRatio}
+                              localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"} />
+                          </VStack>
+                        </VStack>
+                      </Button>
+                    )
+                  })}
+                </HStack>
+              </ScrollView>
             </VStack>
           </Section>
         ) : (

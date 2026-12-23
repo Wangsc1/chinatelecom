@@ -122,7 +122,6 @@ const S = new Proxy({
     },
     exit() {}
   },
-  DragGesture: options => ({onEnded: handler => ({...options, onEnded: handler})}),
   useObservable: initial => {
     const [instance] = S.useState(() => ({ value: initial, setValue(next) { this.value = next } }))
     return instance
@@ -156,9 +155,8 @@ function load(f) {
     jsxs: jsx,
     Fragment: 'Fragment'
   } : load(path.join(path.dirname(f), x));
-  new Function('require', 'exports', 'module', 'Storage', 'Keychain', 'FileManager', 'Dialog',
-    'Animation', 'Transition', js.get(f))(local, m.exports, m, Storage, Keychain, FileManager, Dialog,
-      { easeOut: seconds => ({ seconds }) }, { pushFrom: edge => ({ edge }) });
+  new Function('require', 'exports', 'module', 'Storage', 'Keychain', 'FileManager', 'Dialog', js.get(f))(
+    local, m.exports, m, Storage, Keychain, FileManager, Dialog)
   mods.set(f, m.exports);
   return m.exports
 }
@@ -767,13 +765,17 @@ test('重命名和备用槽写入都失败时仍能读取上一次有效文件',
   }
 })
 
+function pager(home) {
+  return collect(collect(home, 'Section')[0].children, 'ScrollView')[0]
+}
+
 function cardButton(home) {
-  const row = collect(home, 'Section')[0].children
-  return collect(row, 'Button')[0]
+  const view = pager(home)
+  return view.children.props.children.find(el => el.key === view.scrollPosition.value).props
 }
 
 function accountCard(home) {
-  return cardButton(home).children.props.children
+  return cardButton(home).children
 }
 
 function openEditor(home) {
@@ -800,11 +802,9 @@ function usagePanel(page) {
   return panel.type(panel.props)
 }
 
-function swipe(home, row, width, height) {
-  const props = accountCard(home).props.children[row].props
-  const drag = props.simultaneousGesture ?? props.onDragGesture
-  assert.equal(drag.coordinateSpace, 'global')
-  drag.onEnded({ translation: { width, height } })
+// 模拟宿主在原生滚动时回传的页 ID；不在测试桩里重写系统手势识别器。
+function pageChanged(home, id) {
+  pager(home).scrollPosition.onChanged(id)
 }
 
 test('看板顶部仅多账号显示滑动提示；零个或单个账号不绑定滑动', () => {
@@ -819,42 +819,43 @@ test('看板顶部仅多账号显示滑动提示；零个或单个账号不绑�
     assert.equal(sections.at(-1).footer, undefined)
     assert.equal(sections[1].header.props.children, '桌面小组件')
     if (!n) assert.equal(dest(home, 0).props.account, undefined)
-    for (const row of n ? accountCard(home).props.children : sections[0].children) {
-      assert.equal(!!row.props.simultaneousGesture, n > 1)
-      assert(!row.props.trailingSwipeActions && !row.props.onDragGesture)
+    if (!n) assert.equal(pager(home), undefined)
+    else {
+      assert.equal(pager(home).scrollDisabled, n === 1)
+      assert.equal(pager(home).children.props.children.length, n)
+      for (const row of accountCard(home).props.children) {
+        assert(!row.props.trailingSwipeActions && !row.props.simultaneousGesture && !row.props.onDragGesture)
+      }
     }
   }
 })
 
-test('两种手势接口：蓝卡与余量均可滑动；边界、纵向、斜向和短拖不切号，不删除或联网', t => {
-  const gesture = S.DragGesture
-  t.after(() => { S.DragGesture = gesture })
-  for (const binding of [gesture, undefined]) {
-    S.DragGesture = binding
-    reset(3)
-    dialog = true
-    let home = render()
-    function move(row, dx, dy, expected) {
-      swipe(home, row, dx, dy)
-      home = render(screen, false)
-      checkEditor(home, 'id' + expected)
-      const heading = collect(home, 'Section')[1].header
-      assert.equal(heading.props.children, '桌面小组件')
-      assert.equal(collect(heading, 'Button').length, 0)
-    }
-    move(0, 50, 0, 1)
-    move(0, -19, 0, 1)
-    move(1, -60, 95, 1)
-    move(1, -60, 48, 1)
-    move(1, -20, 3, 2)
-    move(0, -220, 4, 3)
-    move(0, -45, 0, 3)
-    move(1, 50, 10, 2)
-    move(0, 60, 1, 1)
-    assert.equal(cfg.loadTelecomAccounts().length, 3)
-    assert.equal(calls.length, 0)
-    assert.equal(reloads, 0)
+test('原生横向分页：首尾、无效页、连续翻页和反向切换不删除、不联网、不进入编辑', () => {
+  reset(3)
+  dialog = true
+  let home = render()
+  function move(value, expected) {
+    pageChanged(home, value)
+    home = render(screen, false)
+    assert.deepEqual(home.props.path.value, [])
+    assert.equal(pager(home).scrollPosition.value, expected)
+    checkEditor(home, expected)
+    const heading = collect(home, 'Section')[1].header
+    assert.equal(heading.props.children, '桌面小组件')
+    assert.equal(collect(heading, 'Button').length, 0)
   }
+  move(null, 'id1')
+  move('id0', 'id1')
+  move('id1', 'id1')
+  move('id2', 'id2')
+  move('id3', 'id3')
+  move('id4', 'id3')
+  move(null, 'id3')
+  move('id2', 'id2')
+  move('id1', 'id1')
+  assert.equal(cfg.loadTelecomAccounts().length, 3)
+  assert.equal(calls.length, 0)
+  assert.equal(reloads, 0)
 })
 
 test('看板切换双账号、切换用量口径与间隔，七种预览默认选中当前号码', async t => {
@@ -867,20 +868,20 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   })
   let page = render()
   const redraw = () => { page = render(screen, false) }
-  assert.match(JSON.stringify(expand(page)), /暂无快照/)
+  assert.match(JSON.stringify(expand(accountCard(page))), /暂无快照/)
   assert.equal(calls.length, 0)
   await button(page, '立即刷新').action()
   await flush()
   redraw()
   assert.equal(calls.length, 2)
-  assert.match(JSON.stringify(expand(page)), /¥34.00/)
+  assert.match(JSON.stringify(expand(accountCard(page))), /¥34.00/)
   const header = collect(page, 'Section')[0].header
   assert.equal(dest(header, 0).props.account, undefined)
   checkEditor(page, first.id)
-  swipe(page, 0, -60, 4)
+  pageChanged(page, 'id2')
   redraw()
   checkEditor(page, second.id)
-  const text = JSON.stringify(expand(page))
+  const text = JSON.stringify(expand(accountCard(page)))
   assert.match(text, /¥76.00/)
   assert.match(text, /3 GB/)
   assert.doesNotMatch(text, /定向|¥34.00|10000000002|dummy/)
@@ -890,8 +891,8 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   collect(page, 'Picker').find(p => p.title === '显示方式').onChanged('used')
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
-  assert.match(JSON.stringify(expand(page)), /1 GB/)
-  assert.match(JSON.stringify(expand(page)), /20 分钟/)
+  assert.match(JSON.stringify(expand(accountCard(page))), /1 GB/)
+  assert.match(JSON.stringify(expand(accountCard(page))), /20 分钟/)
   collect(page, 'Picker').find(p => p.title === '刷新间隔').onChanged(120)
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 120)
@@ -1025,49 +1026,48 @@ test('添加及编辑页主按钮独立占满整行，验证中禁用，失败�
   }
 })
 
-test('切号时整卡单次推入，包括水印、话费和套餐；越界、纵滑、刷新和比例变更不重播', async () => {
+test('两张完整卡片同时在轨道上，各占一屏；翻页、刷新、切换比例均保留页标识及圆角', async () => {
   reset(2)
   impl = () => good()
   let page = render()
-  function check(turn, id, edge) {
+  function check(id) {
     page = render(screen, false)
-    const panels = collect(page, 'ZStack').filter(p => p.animation)
-    assert.equal(panels.length, 1)
-    const [viewport] = panels
+    const viewport = pager(page)
+    assert.equal(viewport.axes, 'horizontal')
+    assert.equal(viewport.scrollTargetBehavior, 'paging')
+    assert.equal(viewport.scrollPosition.anchor, 'center')
+    assert.equal(viewport.scrollPosition.value, id)
+    assert.equal(viewport.scrollIndicator, 'hidden')
     assert.deepEqual(viewport.clipShape, {type: 'rect', cornerRadius: 20, style: 'continuous'})
     assert.equal(viewport.frame.maxWidth, 'infinity')
-    assert.equal(viewport.transition, undefined)
     assert.deepEqual(page.props.path.value, [])
-    assert.equal(viewport.animation.value, turn)
-    assert.equal(viewport.animation.animation.seconds, 0.24)
-    const card = accountCard(page)
-    assert.equal(viewport.children, card)
-    assert.equal(card.key, id)
-    assert.equal(card.props.transition.edge, edge)
-    assert.deepEqual(card.props.clipShape, viewport.clipShape)
-    assert.equal(card.props.background.type, 'RoundedRectangle')
-    const [fee, usage] = card.props.children
-    assert.equal(fee.props.background.type.name, 'AccountBackdrop')
-    assert.equal(collect(fee, 'Text').length, 3)
-    assert.equal(collect(usage, 'UsagePanel').length, 1)
-    assert.equal(collect(card, 'Picker').length, 0)
-    assert.equal(collect(page, 'VStack').filter(v => v.transition).length, 1)
+    const track = viewport.children.props
+    assert.equal(track.scrollTargetLayout, true)
+    assert.equal(track.spacing, 0)
+    assert.deepEqual(track.children.map(p => p.key), ['id1','id2'])
+    for (const item of track.children) {
+      assert.deepEqual(item.props.containerRelativeFrame, {axes:'horizontal', count:1, span:1, spacing:0})
+      const card = item.props.children
+      assert.deepEqual(card.props.clipShape, viewport.clipShape)
+      assert.equal(card.props.background.type, 'RoundedRectangle')
+      const [fee, usage] = card.props.children
+      assert.equal(fee.props.background.type.name, 'AccountBackdrop')
+      assert.equal(collect(fee, 'Text').length, 3)
+      assert.equal(collect(usage, 'UsagePanel').length, 1)
+      assert.equal(collect(card, 'Picker').length, 0)
+      assert(!card.props.transition)
+    }
   }
-  swipe(page, 0, 40, 0)
-  check(0, 'id1', 'trailing')
-  swipe(page, 0, -50, 0)
-  check(1, 'id2', 'trailing')
-  swipe(page, 1, -60, 2)
-  check(1, 'id2', 'trailing')
-  swipe(page, 1, 25, 68)
-  check(1, 'id2', 'trailing')
-  swipe(page, 1, 43, 2)
-  check(2, 'id1', 'leading')
+  check('id1')
+  pageChanged(page, 'id2')
+  check('id2')
   button(page, '立即刷新').action()
   await flush()
-  check(2, 'id1', 'leading')
+  check('id2')
   collect(page, 'Picker').find(p => p.title === '显示方式').onChanged('used')
-  check(2, 'id1', 'leading')
+  check('id2')
+  pageChanged(page, 'id1')
+  check('id1')
 })
 
 test('看板无时间底栏，显示方式沿用旧设置并双向同步到小组件', async () => {
@@ -1130,9 +1130,9 @@ test('电信水印卡只有一个整卡编辑入口，空快照、话费及套�
     const row = collect(page, 'Section')[0].children
     assert.equal(row.props.listRowInsets, 0)
     assert.equal(collect(row, 'NavigationLink').length, 0)
-    assert.equal(collect(row, 'Button').length, 1)
+    assert.equal(collect(row, 'Button').length, 2)
     assert.equal(row.props.frame.maxWidth, 'infinity')
-    assert.equal(cardButton(page).frame.maxWidth, 'infinity')
+    assert.equal(cardButton(page).containerRelativeFrame.span, 1)
     assert.equal(cardButton(page).buttonStyle, 'plain')
     assert.equal(cardButton(page).contentShape, 'rect')
     checkEditor(page, id)
@@ -1157,10 +1157,10 @@ test('电信水印卡只有一个整卡编辑入口，空快照、话费及套�
   await flush()
   page = render(screen, false)
   assert.match(check('id1'), /通用流量/)
-  swipe(page, 1, -60, 2)
+  pageChanged(page, 'id2')
   page = render(screen, false)
   assert.match(check('id2'), /0002/)
-  swipe(page, 0, 60, 2)
+  pageChanged(page, 'id1')
   page = render(screen, false)
   assert.match(check('id1'), /0001/)
   assert.equal(calls.length, 2)
@@ -1170,7 +1170,7 @@ test('无箭头卡片进入对应账号；失败和取消停留，保存及确�
   for (const op of ['save', 'delete']) {
     reset(2)
     const first = render()
-    swipe(first, 1, -60, 2)
+    pageChanged(first, 'id2')
     const home = render(screen, false)
     const editor = openEditor(home)
     assert.deepEqual(home.props.path.value, ['id2'])
