@@ -5,6 +5,7 @@ import type { UiSettings } from "../settings"
 import type { CarrierData } from "../telecomApi"
 import { FG, ORANGE, SUB, TelecomLogo, WIDGET_BG, quotas } from "../theme"
 import { LargeLayout, MediumLayout } from "./medium"
+import { RefreshFooter } from "./refreshButton"
 import { SmallLayout } from "./small"
 
 export function WidgetStatusCard(props: {
@@ -103,9 +104,15 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   }
 
   const propsForSize = { data, rows, remaining: showRemainRatio }
-  if (family === "systemSmall") return <SmallLayout {...propsForSize} />
-  if (family === "systemLarge" || family === "systemExtraLarge") {
-    return <LargeLayout {...propsForSize} wide={family === "systemExtraLarge"} />
-  }
-  return <MediumLayout {...propsForSize} />
+  const large = family === "systemLarge" || family === "systemExtraLarge"
+  return (
+    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={WIDGET_BG}>
+      <VStack spacing={0} padding={{ bottom: 14 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+        {family === "systemSmall" ? <SmallLayout {...propsForSize} />
+          : large ? <LargeLayout {...propsForSize} wide={family === "systemExtraLarge"} />
+          : <MediumLayout {...propsForSize} />}
+      </VStack>
+      <RefreshFooter time={data.updateTime} accountId={data.accountId} />
+    </ZStack>
+  )
 }

@@ -1,8 +1,7 @@
 // 中号左右分栏；大号和超大号共用话费区、环形余量列表。
 import { Gauge, HStack, Image, RoundedRectangle, Spacer, Text, VStack, Widget, ZStack } from "scripting"
 import { formatPercent, type CarrierData } from "../telecomApi"
-import { BLUE, FG, LinearBar, PILL_BG, RED, SUB, TelecomLogo, ThinDivider, Tide, WIDGET_BG, type Quota } from "../theme"
-import { HeaderRefreshButton } from "./refreshButton"
+import { BLUE, FG, WidgetBar, PILL_BG, RED, SUB, TelecomLogo, ThinDivider, Tide, type Quota } from "../theme"
 
 export type LayoutProps = { data: CarrierData; rows: Quota[]; remaining: boolean }
 
@@ -14,7 +13,6 @@ function Brand({ data, white }: { data: CarrierData; white?: boolean }) {
         {data.mobileMasked || "中国电信"}
       </Text>
       <Spacer minLength={3} />
-      <HeaderRefreshButton time={data.updateTime} accountId={data.accountId} white={white} />
     </HStack>
   )
 }
@@ -22,8 +20,8 @@ function Brand({ data, white }: { data: CarrierData; white?: boolean }) {
 export function MediumLayout({ data, rows, remaining }: LayoutProps) {
   const compact = (Widget.displaySize?.width ?? 330) < 320
   return (
-    <VStack spacing={6} padding={{ horizontal: compact ? 12 : 16, vertical: 12 }}
-      frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={WIDGET_BG}>
+    <VStack spacing={compact ? 3 : 5} padding={{ horizontal: compact ? 12 : 16, vertical: compact ? 9 : 11 }}
+      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
       <Brand data={data} />
       <HStack spacing={compact ? 11 : 16} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         <VStack alignment="leading" spacing={6} frame={{ width: compact ? 91 : 104, alignment: "leading" }}>
@@ -44,7 +42,7 @@ export function MediumLayout({ data, rows, remaining }: LayoutProps) {
                   {row.value}
                 </Text>
               </HStack>
-              {row.ratio != null ? <LinearBar tint={row.progressTint} ratio={row.ratio} /> : null}
+              <WidgetBar row={row} />
             </VStack>
           ))}
         </VStack>
@@ -70,8 +68,9 @@ function FeePanel({ data, wide }: { data: CarrierData; wide: boolean }) {
 }
 
 function QuotaList({ rows, remaining, wide }: LayoutProps & { wide: boolean }) {
+  const compact = !wide && rows.length === 3 && (Widget.displaySize?.height ?? 340) < 330
   return (
-    <VStack spacing={3} padding={{ horizontal: 18, vertical: 12 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+    <VStack spacing={compact ? 1 : 3} padding={{ horizontal: 18, vertical: compact ? 7 : 12 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
       <HStack>
         <Text font={15} fontWeight="semibold" foregroundStyle={FG}>{remaining ? "套餐剩余" : "套餐已用"}</Text>
         <Spacer />
@@ -90,14 +89,17 @@ function QuotaList({ rows, remaining, wide }: LayoutProps & { wide: boolean }) {
                 {row.ratio == null ? "—" : `${formatPercent(row.ratio)}%`}
               </Text>
             </ZStack>
-            <VStack alignment="leading" spacing={2}>
-              <Text font={12} foregroundStyle={SUB}>{row.title}</Text>
+            <VStack alignment="leading" spacing={compact ? 1 : 3} frame={{ maxWidth: "infinity" }}>
+              <HStack spacing={4}>
+                <Text font={12} foregroundStyle={SUB} lineLimit={1}>{row.title}</Text>
+                <Spacer minLength={2} />
+                {row.total ? <Text font={12} monospacedDigit foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.65}>{`共 ${row.total}`}</Text> : null}
+              </HStack>
               <Text font={wide ? 21 : 18} fontWeight="bold" monospacedDigit foregroundStyle={FG} lineLimit={1} minScaleFactor={0.6}>
                 {row.value}
               </Text>
+              <WidgetBar row={row} />
             </VStack>
-            <Spacer minLength={3} />
-            {row.total ? <Text font={12} monospacedDigit foregroundStyle={SUB} lineLimit={1} minScaleFactor={0.65}>{`共 ${row.total}`}</Text> : null}
           </HStack>
         </VStack>
       ))}
@@ -109,8 +111,8 @@ export function LargeLayout(props: LayoutProps & { wide: boolean }) {
   const fee = <FeePanel data={props.data} wide={props.wide} />
   const list = <QuotaList {...props} />
   return props.wide ? (
-    <HStack spacing={0} widgetBackground={WIDGET_BG}>{fee}{list}</HStack>
+    <HStack spacing={0}>{fee}{list}</HStack>
   ) : (
-    <VStack spacing={0} widgetBackground={WIDGET_BG}>{fee}{list}</VStack>
+    <VStack spacing={0}>{fee}{list}</VStack>
   )
 }

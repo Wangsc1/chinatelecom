@@ -159,3 +159,14 @@ export function LinearBar(props: { ratio: number; tint: DC }) {
     </GeometryReader>
   )
 }
+
+// 桌面直接缩放前景条，不依赖扩展在布局阶段回调 JS 取宽度。
+export function WidgetBar({ row, height = 4 }: { row: Quota; height?: number }) {
+  if (row.ratio == null) return null
+  return (
+    <ZStack alignment="leading" frame={{ maxWidth: "infinity", minHeight: height, maxHeight: height }}>
+      <Capsule fill={TRACK} />
+      <Capsule fill={row.progressTint} scaleEffect={{ x: clamp01(row.ratio), y: 1, anchor: "leading" }} />
+    </ZStack>
+  )
+}

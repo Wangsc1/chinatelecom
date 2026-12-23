@@ -941,7 +941,6 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
   impl = () => good()
   const {data} = await api.loadAccountCarrierData(a)
   t.after(() => { delete Widget.isBlurMode; delete Widget.displaySize })
-  Widget.displaySize = { width: 292, height: 141 }
   function mount(el) {
     if (Array.isArray(el)) return el.map(mount)
     if (!el?.props) return el
@@ -951,6 +950,9 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
   for (const family of ['systemSmall','systemMedium','systemLarge','systemExtraLarge',
     'accessoryInline','accessoryCircular','accessoryRectangular']) {
     Widget.family = family
+    const sizes = {systemSmall:[141,141], systemMedium:[292,141], systemLarge:[292,311], systemExtraLarge:[715,342]}
+    const [width,height] = sizes[family] || [150,64]
+    Widget.displaySize = {width,height}
     for (const remaining of [false, true]) {
       const tree = () => mount(renderer.WidgetRoot({data, ui: {showRemainRatio:remaining}}))
       const node = tree(), text = JSON.stringify(expand(node))
@@ -960,29 +962,46 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
         assert.equal(collect(node, 'Button').length, 0)
         continue
       }
-      assert.equal(collect(node, 'Button')[0].intent.accountId, a.id)
+      const buttons = collect(node, 'Button')
+      assert.equal(buttons.length, 1)
+      assert.equal(buttons[0].intent.accountId, a.id)
+      assert.equal(buttons[0].buttonStyle, 'plain')
+      const label = buttons[0].children
+      assert.deepEqual(label.props.frame, {width:60, height:32, alignment:'bottomTrailing'})
+      assert.deepEqual(label.props.contentShape, {kind:'interaction', shape:'rect'})
+      const [glyph] = collect(label, 'Image'), [stamp] = collect(label, 'Text')
+      assert.equal(glyph.systemName, 'arrow.triangle.2.circlepath')
+      assert.deepEqual(glyph.frame, {width:12,height:12})
+      assert.equal(glyph.font, 9)
+      assert.equal(stamp.font, 9)
+      assert.equal(stamp.children, data.updateTime)
+      assert.equal(stamp.monospacedDigit, true)
+      assert.deepEqual(glyph.foregroundStyle, {light:'#60737D',dark:'#A7BAC3'})
+      assert.deepEqual(stamp.foregroundStyle, glyph.foregroundStyle)
+      const [content, footer] = node.props.children
+      assert.equal(content.props.padding.bottom, 14)
+      assert.equal(collect(content, 'Button').length, 0)
+      assert.deepEqual(collect(footer, 'HStack')[0].offset, {x:3, y:6})
       assert.match(text, remaining ? /70 分钟/ : /30 分钟/)
       if (family === 'systemSmall') assert.match(text, /0001/)
-      else {
-        const medium = family === 'systemMedium'
-        const indicators = medium
-          ? collect(node, 'GeometryReader').map(reader => {
-              const bar = reader.children({size: {width: 100, height: 4}})
-              const [track, fill] = collect(bar, 'Capsule')
-              assert.deepEqual(track.fill, {light: '#E5ECEE', dark: '#32454E'})
-              return { value: fill.frame.width / 100, tint: fill.fill }
-            })
-          : collect(node, 'Gauge')
-        assert.deepEqual(indicators.map(p => p.value), remaining ? [1,1,0.7] : [0,0,0.3])
-        assert.deepEqual(indicators.map(p => p.tint.light), ['#079988', '#079988', '#4175DF'])
-        assert.deepEqual(indicators.map(p => p.tint.dark), ['#4DDAC0', '#4DDAC0', '#8EAFFF'])
-        if (!medium) {
-          assert.equal(node.type, family === 'systemExtraLarge' ? 'HStack' : 'VStack')
-          assert(collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
-          Widget.isBlurMode = true
-          assert(!collect(tree(),'VStack').some(v => v.background?.type.name === 'Tide'))
-          Widget.isBlurMode = false
-        }
+      const bars = collect(content, 'ZStack').filter(p => p.alignment === 'leading').map(p => {
+        const [track, fill] = collect(p.children, 'Capsule')
+        assert.deepEqual(track.fill, {light:'#E5ECEE', dark:'#32454E'})
+        assert.equal(fill.scaleEffect.anchor, 'leading')
+        assert.equal(fill.scaleEffect.y, 1)
+        assert.equal(p.frame.minHeight, family === 'systemSmall' ? 3 : 4)
+        return {value:fill.scaleEffect.x, tint:fill.fill}
+      })
+      assert.deepEqual(bars.map(p => p.value), remaining ? [1,1,0.7] : [0,0,0.3])
+      assert.deepEqual(bars.map(p => p.tint.light), ['#079988', '#079988', '#4175DF'])
+      assert.deepEqual(bars.map(p => p.tint.dark), ['#4DDAC0', '#4DDAC0', '#8EAFFF'])
+      if (family === 'systemLarge' || family === 'systemExtraLarge') {
+        assert.deepEqual(collect(content, 'Gauge').map(({value, tint}) => ({value, tint})), bars)
+        assert.equal(content.props.children.type, family === 'systemExtraLarge' ? 'HStack' : 'VStack')
+        assert(collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
+        Widget.isBlurMode = true
+        assert(!collect(tree(),'VStack').some(v => v.background?.type.name === 'Tide'))
+        Widget.isBlurMode = false
       }
     }
   }
@@ -1095,7 +1114,7 @@ test('看板无时间底栏，显示方式沿用旧设置并双向同步到小�
 })
 
 test('AI 用量色阶：剩余比例临界值、耗尽、缺项与显示方式互不干扰', () => {
-  const { quotas, LinearBar } = load('theme')
+  const { quotas, LinearBar, WidgetBar } = load('theme')
   for (const [left, light, dark] of [
     [100, '#079988', '#4DDAC0'], [80, '#079988', '#4DDAC0'],
     [79, '#4175DF', '#8EAFFF'], [50, '#4175DF', '#8EAFFF'],
@@ -1115,11 +1134,17 @@ test('AI 用量色阶：剩余比例临界值、耗尽、缺项与显示方式�
         assert.deepEqual(fill.fill, {light,dark})
         assert.deepEqual(track.fill, {light:'#E5ECEE',dark:'#32454E'})
         assert.equal(fill.frame.width, 154 * row.ratio)
+        const [widgetTrack, widgetFill] = collect(WidgetBar({row}), 'Capsule')
+        assert.deepEqual(widgetTrack.fill, track.fill)
+        assert.deepEqual(widgetFill.fill, fill.fill)
+        assert.equal(widgetFill.scaleEffect.x, row.ratio)
       }
     }
   }
   const empty = {unavailable:true,total:0,used:0}
-  assert.deepEqual(quotas({flow:empty,voice:empty},true).map(row => row.ratio), [null,null])
+  const missing = quotas({flow:empty,voice:empty},true)
+  assert.deepEqual(missing.map(row => row.ratio), [null,null])
+  assert.deepEqual(missing.map(row => WidgetBar({row})), [null,null])
 })
 
 test('电信水印卡只有一个整卡编辑入口，空快照、话费及套餐区域均属于当前账号', async () => {
