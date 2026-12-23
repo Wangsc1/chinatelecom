@@ -329,11 +329,6 @@ function AccountEditPage(props: {
 
   return (
     <Form navigationTitle={isEdit ? "编辑电信账号" : "添加电信账号"} navigationBarTitleDisplayMode="inline">
-      {!isEdit ? (
-        <Section>
-          <BlueHeader title="中国电信" detail="验证成功后保存到系统钥匙串" />
-        </Section>
-      ) : null}
       <Section
         header={<Text>登录凭据</Text>}
         footer={
