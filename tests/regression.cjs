@@ -1281,23 +1281,32 @@ test('AI 同款小组件设置：恢复原刷新间隔，切换重载，刷新�
   assert.equal(reloads, 4)
 })
 
-test('矩形分页条只在多账号时出现；当前账号高亮，翻页、增删后联动', () => {
-  const { BLUE } = load('theme')
+test('圆点只在多账号时出现；浅色黑点、深色白点，翻页与增删后联动', () => {
   function check(home, count, current) {
     const [card, desktop] = collect(home, 'Section')
     assert.equal(desktop.header.props.children, '桌面小组件')
     if (count < 2) return assert.equal(card.footer, undefined)
     assert.equal(card.footer.props.frame.alignment, 'center')
-    const bars = collect(card.footer, 'Rectangle')
-    assert.equal(bars.length, count)
-    assert(bars.every(p => p.frame.width > p.frame.height))
-    assert.deepEqual(bars.map(p => p.fill === BLUE), bars.map((_,i) => i === current))
+    const dots = collect(card.footer, 'Circle')
+    assert.equal(dots.length, count)
+    assert.equal(collect(card.footer, 'Rectangle').length, 0)
+    assert.equal(card.footer.props.spacing, 9.5)
+    dots.forEach((dot,i) => {
+      assert.deepEqual(dot.frame, {width:8,height:8})
+      assert.deepEqual(dot.fill, i === current ? {light:'#000000',dark:'#FFFFFF'} :
+        {light:'rgba(0,0,0,0.20)',dark:'rgba(255,255,255,0.30)'})
+    })
     assert.equal(card.footer.props.accessibilityLabel, `第 ${current + 1} 个账号，共 ${count} 个`)
   }
   reset(0)
   check(render(), 0)
   reset(1)
   check(render(), 1)
+  reset(2)
+  const two = render()
+  check(two, 2, 0)
+  pageChanged(two, 'id2')
+  check(render(screen, false), 2, 1)
   reset(3)
   let home = render()
   check(home, 3, 0)
@@ -1313,4 +1322,28 @@ test('矩形分页条只在多账号时出现；当前账号高亮，翻页、�
   dest(collect(home,'Section')[0].header, 0).props.onChanged()
   check(render(screen, false), 1)
   assert.equal(calls.length, 0)
+})
+
+test('分页窗口最多十格，只有未展示完的方向缩小两级，选中点始终完整', () => {
+  for (const n of [10,11,26]) {
+    reset(n)
+    let home = render()
+    for (const pos of [...Array(n).keys(), 5, 0]) {
+      pageChanged(home, `id${pos+1}`)
+      home = render(screen, false)
+      const footer = collect(home,'Section')[0].footer
+      const dots = collect(footer,'Circle')
+      assert.equal(dots.length, 10)
+      assert.equal(dots.filter(d => d.fill.dark === '#FFFFFF').length, 1)
+      assert.equal(dots.find(d => d.fill.dark === '#FFFFFF').frame.width, 8)
+      assert.equal(footer.props.accessibilityLabel, `第 ${pos + 1} 个账号，共 ${n} 个`)
+      const widths = dots.map(d => d.frame.width)
+      if (n === 10) assert(widths.every(w => w === 8))
+      else if (pos <= 5) assert.deepEqual(widths, [8,8,8,8,8,8,8,8,6,3.5])
+      else if (pos === n-1) assert.deepEqual(widths, [3.5,6,8,8,8,8,8,8,8,8])
+      else if (n === 26 && pos === 12) assert.deepEqual(widths, [3.5,6,8,8,8,8,8,8,6,3.5])
+    }
+  }
+  assert.equal(calls.length, 0)
+  assert.equal(reloads, 0)
 })

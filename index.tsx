@@ -3,6 +3,7 @@
 import {
   Button,
   Capsule,
+  Circle,
   Form,
   Group,
   HStack,
@@ -725,6 +726,31 @@ function WidgetSettingLabel(props: { kind: keyof typeof widgetRows; title: strin
   )
 }
 
+const dotColor = { light: "#000000", dark: "#FFFFFF" }
+const inactiveDot = { light: "rgba(0,0,0,0.20)", dark: "rgba(255,255,255,0.30)" }
+
+function accountDots(count: number, position: number) {
+  const visible = Math.min(count, 10)
+  const start = Math.max(0, Math.min(position - 5, count - visible))
+  const motion = typeof Animation !== "undefined" && typeof Animation.easeOut === "function"
+    ? { animation: Animation.easeOut(0.18), value: position } : undefined
+  return (
+    <HStack spacing={9.5} frame={{ maxWidth: "infinity", alignment: "center" }} padding={{ top: 3 }}
+      animation={motion} accessibilityLabel={`第 ${position + 1} 个账号，共 ${count} 个`}>
+      {Array.from({ length: visible }, (_, slot) => {
+        const edge = Math.min(start > 0 ? slot : Infinity, start + visible < count ? visible - 1 - slot : Infinity)
+        const size = edge === 0 ? 3.5 : edge === 1 ? 6 : 8
+        // 固定每格宽度，缩小边缘圆点时不挤动相邻页的位置。
+        return (
+          <ZStack key={String(slot)} frame={{ width: 8, height: 8 }}>
+            <Circle fill={start + slot === position ? dotColor : inactiveDot} frame={{ width: size, height: size }} />
+          </ZStack>
+        )
+      })}
+    </HStack>
+  )
+}
+
 function SettingsView() {
   const dismiss = Navigation.useDismiss()
   const path = useObservable<string[]>([])
@@ -870,16 +896,7 @@ function SettingsView() {
     </HStack>
   )
 
-  const barWidth = Math.min(20, 200 / Math.max(1, accounts.length))
-  const pageIndicator = accounts.length > 1 ? (
-    <HStack spacing={Math.min(5, barWidth / 4)} frame={{ maxWidth: "infinity", alignment: "center" }}
-      padding={{ top: 3 }} accessibilityLabel={`第 ${position + 1} 个账号，共 ${accounts.length} 个`}>
-      {accounts.map((account) => (
-        <Rectangle key={account.id} frame={{ width: barWidth, height: Math.min(4, barWidth / 3) }}
-          fill={account.id === selected.id ? BLUE : { light: "#C5CDDB", dark: "#505C70" }} />
-      ))}
-    </HStack>
-  ) : undefined
+  const pageIndicator = accounts.length > 1 ? accountDots(accounts.length, position) : undefined
 
   return (
     <NavigationStack path={path}>
