@@ -975,6 +975,7 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       if (family.startsWith('accessory')) {
         assert.equal(node.props.widgetBackground, undefined)
         assert.equal(node.props.background, undefined)
+        assert.equal(collect(node, 'SVG').length, 0)
         assert.doesNotMatch(text, /2 GB|定向/)
         assert.equal(collect(node, 'Button').length, 0)
         continue
@@ -1009,18 +1010,25 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
         assert(distance(bg[scheme].gradient) > distance(accountBg[scheme].gradient))
       }
       assert.notDeepEqual(bg.light, bg.dark)
-      const backdrop = node.props.background
-      const mark = backdrop.props.children({widgetRenderingMode:'fullColor',showsWidgetContainerBackground:true})
-      const logo = collect(mark, 'TelecomLogo')[0]
-      assert(logo.white && logo.size > 50 && logo.size < height)
-      const layer = mark.props.children.props
-      assert(layer.opacity > 0 && layer.opacity < 0.2)
-      assert(layer.padding.top + logo.size < height - 38)
+      const [mark, content, footer] = node.props.children
+      const source = collect(load('theme').AccountBackdrop(), 'SVG')[0].code
+      assert.equal(node.props.background, undefined)
+      assert.equal(collect(node, 'EnvironmentValuesReader').length, 0)
+      assert.equal(mark.type, 'ZStack')
+      assert.equal(mark.props.children.type, 'SVG')
+      const logo = mark.props.children.props
+      assert.equal(logo.code, source)
+      assert.equal(logo.renderingMode, 'original')
+      assert.equal(logo.widgetAccentedRenderingMode, 'fullColor')
+      assert.equal(logo.frame.width, logo.frame.height)
+      assert(logo.frame.width > 50 && logo.frame.height < height)
+      assert.equal(logo.opacity, family === 'systemMedium' ? 0.18 : 0.25)
+      assert(logo.padding.top + logo.frame.height < height - 38)
       assert.equal(collect(mark, 'Button').length, 0)
-      assert.equal(collect(backdrop.props.children({widgetRenderingMode:'accented'}), 'TelecomLogo').length, 0)
-      assert.equal(collect(backdrop.props.children({showsWidgetContainerBackground:false}), 'TelecomLogo').length, 0)
-      const status = renderer.WidgetStatusCard({title:'测试', message:'暂无数据'})
+      assert.equal(collect(content, 'SVG').length, 1)
+      const status = mount(renderer.WidgetStatusCard({title:'测试', message:'暂无数据'}))
       assert.equal(status.props.widgetBackground, bg)
+      assert.equal(status.props.children[0].props.children.props.code, source)
       assert(collect(node,'Text').some(p => p.foregroundStyle === '#FFFFFF'))
       assert(!collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
       for (const mode of ['isBlurMode','isTransparentMode','isTransparentBackground']) {
@@ -1029,6 +1037,8 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
           const transparent = tree()
           assert.equal(transparent.props.widgetBackground, undefined)
           assert.equal(transparent.props.background, undefined)
+          assert.equal(transparent.props.children[0], null)
+          assert(!collect(transparent, 'SVG').some(p => p.code === source))
           assert(!collect(transparent,'VStack').some(v => v.background?.type.name === 'Tide'))
           assert.deepEqual(collect(collect(transparent,'Button')[0].children,'Image')[0].foregroundStyle,
             {light:'#60737D',dark:'#A7BAC3'})
@@ -1036,7 +1046,6 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       }
       assert.deepEqual(glyph.foregroundStyle, {light:'#E3EFFF',dark:'#D3E5FF'})
       assert.deepEqual(stamp.foregroundStyle, glyph.foregroundStyle)
-      const [content, footer] = node.props.children
       assert.equal(content.props.padding.bottom, 14)
       assert.equal(collect(content, 'Button').length, 0)
       assert.deepEqual(collect(footer, 'HStack')[0].offset, {x:3, y:6})
@@ -1372,4 +1381,25 @@ test('分页窗口最多十格，只有未展示完的方向缩小两级，选�
   }
   assert.equal(calls.length, 0)
   assert.equal(reloads, 0)
+})
+
+test('从 Widget.present 输出直接取得电信水印，序列化后无需执行任何环境回调', async t => {
+  const a = reset()
+  seed(a)
+  t.after(() => { delete Widget.displaySize })
+  const source = collect(load('theme').AccountBackdrop(), 'SVG')[0].code
+  for (const [family, width, height] of [['systemSmall',158,158],['systemMedium',338,158],
+    ['systemLarge',338,354],['systemExtraLarge',714,342]]) {
+    Widget.family = family
+    Widget.displaySize = {width,height}
+    await widget()
+    const root = JSON.parse(JSON.stringify(view.el.type(view.el.props)))
+    const layer = root.props.children[0]
+    assert.equal(layer.props.children.type, 'SVG')
+    assert.equal(layer.props.children.props.code, source)
+    assert.equal(layer.props.alignment, family === 'systemExtraLarge' ? 'topLeading' : 'topTrailing')
+    assert.equal(root.props.children[1].type, 'VStack')
+    assert.equal(root.props.children[2].props.accountId, a.id)
+    assert.equal(calls.length, 0)
+  }
 })

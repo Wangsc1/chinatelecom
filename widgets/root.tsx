@@ -1,32 +1,27 @@
 // widgets/root.tsx — 小组件统一渲染分发（含桌面小/中/大号与锁屏小组件）
 
-import { AccessoryWidgetBackground, EnvironmentValuesReader, HStack, Image, Spacer, Text, VStack, Widget, ZStack } from "scripting"
+import { AccessoryWidgetBackground, HStack, Image, Spacer, SVG, Text, VStack, Widget, ZStack } from "scripting"
 import type { UiSettings } from "../settings"
 import type { CarrierData } from "../telecomApi"
-import { desktopPalette, TelecomLogo, quotas } from "../theme"
+import { accountMark, desktopPalette, TelecomLogo, quotas } from "../theme"
 import { LargeLayout, MediumLayout } from "./medium"
 import { RefreshFooter } from "./refreshButton"
 import { SmallLayout } from "./small"
 
+// 水印直接放在内容栈底层，不依赖 WidgetKit 的容器背景可见性或延迟回调。
 function widgetMark(family: string) {
-  if (!desktopPalette().background) return undefined
   const small = family === "systemSmall"
   const medium = family === "systemMedium"
   const wide = family === "systemExtraLarge"
   const height = Widget.displaySize?.height || (small || medium ? 155 : 330)
-  const size = Math.round(small ? height * 0.41 : medium ? height * 0.64 : wide ? 122 : 106)
-  const mark = (
+  const size = Math.round(small ? height * 0.43 : medium ? height * 0.64 : wide ? 122 : 106)
+  return (
     <ZStack alignment={wide ? "topLeading" : "topTrailing"} clipped
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-      <ZStack opacity={medium ? 0.10 : 0.16} padding={{ top: small ? 3 : 6, leading: wide ? 136 : 0, trailing: medium ? 76 : 10 }}>
-        <TelecomLogo white size={size} />
-      </ZStack>
+      <SVG code={accountMark} resizable renderingMode="original" widgetAccentedRenderingMode="fullColor"
+        opacity={medium ? 0.18 : 0.25} frame={{ width: size, height: size }}
+        padding={{ top: small ? 3 : 6, leading: wide ? 136 : 0, trailing: medium ? 76 : 10 }} />
     </ZStack>
-  )
-  return (
-    <EnvironmentValuesReader keys={["widgetRenderingMode", "showsWidgetContainerBackground"]}>
-      {(env) => env.widgetRenderingMode === "accented" || env.showsWidgetContainerBackground === false ? <ZStack /> : mark}
-    </EnvironmentValuesReader>
   )
 }
 
@@ -45,36 +40,37 @@ export function WidgetStatusCard(props: {
   }
   const colors = desktopPalette()
   return (
-    <VStack
-      alignment="center"
-      spacing={6}
-      padding={{ horizontal: 16, vertical: 14 }}
-      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-      widgetBackground={colors.background}
-      background={widgetMark(family)}
-    >
-      <Spacer />
-      <HStack alignment="center" spacing={6}>
-        {props.isError ? (
-          <Image systemName="exclamationmark.triangle.fill" font={16} foregroundStyle={colors.warning} />
-        ) : (
-          <TelecomLogo size={20} white={colors.whiteLogo} />
-        )}
-        <Text font={13.5} fontWeight="bold" foregroundStyle={colors.text} lineLimit={1}>
-          {props.title}
-        </Text>
-      </HStack>
-      <Text
-        font={11.5}
-        foregroundStyle={colors.detail}
-        lineLimit={3}
-        multilineTextAlignment="center"
-        minScaleFactor={0.8}
+    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
+      {colors.background ? widgetMark(family) : null}
+      <VStack
+        alignment="center"
+        spacing={6}
+        padding={{ horizontal: 16, vertical: 14 }}
+        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
       >
-        {props.message}
-      </Text>
-      <Spacer />
-    </VStack>
+        <Spacer />
+        <HStack alignment="center" spacing={6}>
+          {props.isError ? (
+            <Image systemName="exclamationmark.triangle.fill" font={16} foregroundStyle={colors.warning} />
+          ) : (
+            <TelecomLogo size={20} white={colors.whiteLogo} />
+          )}
+          <Text font={13.5} fontWeight="bold" foregroundStyle={colors.text} lineLimit={1}>
+            {props.title}
+          </Text>
+        </HStack>
+        <Text
+          font={11.5}
+          foregroundStyle={colors.detail}
+          lineLimit={3}
+          multilineTextAlignment="center"
+          minScaleFactor={0.8}
+        >
+          {props.message}
+        </Text>
+        <Spacer />
+      </VStack>
+    </ZStack>
   )
 }
 
@@ -131,7 +127,8 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   const propsForSize = { data, rows, remaining: showRemainRatio, colors }
   const large = family === "systemLarge" || family === "systemExtraLarge"
   return (
-    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background} background={widgetMark(family)}>
+    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
+      {colors.background ? widgetMark(family) : null}
       <VStack spacing={0} padding={{ bottom: 14 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         {family === "systemSmall" ? <SmallLayout {...propsForSize} />
           : large ? <LargeLayout {...propsForSize} wide={family === "systemExtraLarge"} />

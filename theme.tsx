@@ -177,7 +177,7 @@ export function widgetIcon(row: Quota, whiteLogo: boolean) {
   return row.tint === INDIGO ? "#E0D3FF" : row.tint === GREEN ? "#94FFE6" : "#B6E5FF"
 }
 
-const accountMark = buildOfficialTelecomSvg("#FFFFFF", 384)
+export const accountMark = buildOfficialTelecomSvg("#FFFFFF", 384)
 
 export function AccountBackdrop() {
   return (
