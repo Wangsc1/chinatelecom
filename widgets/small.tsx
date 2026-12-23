@@ -1,5 +1,5 @@
 // 小号：为三项套餐和右下角刷新时间保留空间。
-import { HStack, Image, Spacer, Text, VStack, Widget } from "scripting"
+import { HStack, Image, RoundedRectangle, Spacer, Text, VStack, Widget } from "scripting"
 import { TelecomLogo, widgetIcon, WidgetBar } from "../theme"
 import type { LayoutProps } from "./medium"
 
@@ -14,6 +14,11 @@ export function SmallLayout({ data, rows, remaining, colors }: LayoutProps) {
           {data.mobileMasked?.slice(-4) || "电信"}
         </Text>
         <Spacer minLength={1} />
+        <Text font={compact ? 9 : 10} fontWeight="medium" lineLimit={1} minScaleFactor={0.75}
+          padding={{ horizontal: 5, vertical: 1 }} foregroundStyle={colors.badge}
+          background={<RoundedRectangle cornerRadius={6} fill={colors.badgeFill} />}>
+          {remaining ? "套餐剩余" : "套餐已用"}
+        </Text>
       </HStack>
       <Text font={compact ? 20 : 23} fontWeight="bold" monospacedDigit foregroundStyle={data.fee.isArrear ? colors.arrears : colors.text}
         lineLimit={1} minScaleFactor={0.5} widgetAccentable>{`¥${data.fee.balance}`}</Text>

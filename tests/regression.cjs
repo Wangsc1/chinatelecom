@@ -1050,7 +1050,17 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       assert.equal(collect(content, 'Button').length, 0)
       assert.deepEqual(collect(footer, 'HStack')[0].offset, {x:3, y:6})
       assert.match(text, remaining ? /70 分钟/ : /30 分钟/)
-      if (family === 'systemSmall') assert.match(text, /0001/)
+      if (family === 'systemSmall') {
+        assert.match(text, /0001/)
+        const top = collect(content, 'HStack')[0]
+        const [tail, badge] = collect(top.children, 'Text')
+        assert.equal(tail.children, '0001')
+        assert.equal(badge.children, remaining ? '套餐剩余' : '套餐已用')
+        assert.equal(badge.lineLimit, 1)
+        assert.equal(badge.background.type, 'RoundedRectangle')
+        assert.equal(badge.foregroundStyle, load('theme').desktopPalette().badge)
+        assert.equal(badge.background.props.fill, load('theme').desktopPalette().badgeFill)
+      }
       const bars = collect(content, 'ZStack').filter(p => p.alignment === 'leading').map(p => {
         const [track, fill] = collect(p.children, 'Capsule')
         assert.deepEqual(track.fill, {light:'#E5ECEE', dark:'#32454E'})
