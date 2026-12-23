@@ -1,34 +1,18 @@
 // widgets/root.tsx — 小组件统一渲染分发（含桌面小/中/大号与锁屏小组件）
 
-import { AccessoryWidgetBackground, HStack, Image, Spacer, SVG, Text, VStack, Widget, ZStack } from "scripting"
+import { AccessoryWidgetBackground, HStack, Image, Spacer, Text, VStack, Widget, ZStack } from "scripting"
 import type { UiSettings } from "../settings"
 import type { CarrierData } from "../telecomApi"
-import { accountMark, desktopPalette, TelecomLogo, quotas } from "../theme"
+import { desktopPalette, TelecomLogo, quotas } from "../theme"
 import { LargeLayout, MediumLayout } from "./medium"
 import { RefreshFooter } from "./refreshButton"
 import { SmallLayout } from "./small"
-
-// 水印直接放在内容栈底层，不依赖 WidgetKit 的容器背景可见性或延迟回调。
-function widgetMark(family: string) {
-  const small = family === "systemSmall"
-  const medium = family === "systemMedium"
-  const wide = family === "systemExtraLarge"
-  const height = Widget.displaySize?.height || (small || medium ? 155 : 330)
-  const size = Math.round(small ? height * 0.43 : medium ? height * 0.64 : wide ? 122 : 106)
-  return (
-    <ZStack alignment={wide ? "topLeading" : "topTrailing"} clipped
-      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-      <SVG code={accountMark} resizable renderingMode="original" widgetAccentedRenderingMode="fullColor"
-        opacity={medium ? 0.18 : 0.25} frame={{ width: size, height: size }}
-        padding={{ top: small ? 3 : 6, leading: wide ? 136 : 0, trailing: medium ? 76 : 10 }} />
-    </ZStack>
-  )
-}
 
 export function WidgetStatusCard(props: {
   title: string
   message: string
   isError?: boolean
+  retryAccountId?: string
 }) {
   const family = String(Widget.family ?? "")
   if (family.startsWith("accessory")) {
@@ -40,8 +24,7 @@ export function WidgetStatusCard(props: {
   }
   const colors = desktopPalette()
   return (
-    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
-      {colors.background ? widgetMark(family) : null}
+    <ZStack alignment="bottomTrailing" frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
       <VStack
         alignment="center"
         spacing={6}
@@ -53,7 +36,7 @@ export function WidgetStatusCard(props: {
           {props.isError ? (
             <Image systemName="exclamationmark.triangle.fill" font={16} foregroundStyle={colors.warning} />
           ) : (
-            <TelecomLogo size={20} white={colors.whiteLogo} />
+            <TelecomLogo size={20} />
           )}
           <Text font={13.5} fontWeight="bold" foregroundStyle={colors.text} lineLimit={1}>
             {props.title}
@@ -70,11 +53,12 @@ export function WidgetStatusCard(props: {
         </Text>
         <Spacer />
       </VStack>
+      {props.retryAccountId ? <RefreshFooter time="重试" accountId={props.retryAccountId} /> : null}
     </ZStack>
   )
 }
 
-export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
+export function WidgetRoot(props: { data: CarrierData; ui: UiSettings; refreshStatus?: string }) {
   const { data, ui } = props
   const { showRemainRatio } = ui
 
@@ -127,14 +111,13 @@ export function WidgetRoot(props: { data: CarrierData; ui: UiSettings }) {
   const propsForSize = { data, rows, remaining: showRemainRatio, colors }
   const large = family === "systemLarge" || family === "systemExtraLarge"
   return (
-    <ZStack frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
-      {colors.background ? widgetMark(family) : null}
+    <ZStack alignment="bottomTrailing" frame={{ maxWidth: "infinity", maxHeight: "infinity" }} widgetBackground={colors.background}>
       <VStack spacing={0} padding={{ bottom: 14 }} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
         {family === "systemSmall" ? <SmallLayout {...propsForSize} />
           : large ? <LargeLayout {...propsForSize} wide={family === "systemExtraLarge"} />
           : <MediumLayout {...propsForSize} />}
       </VStack>
-      <RefreshFooter time={data.updateTime} accountId={data.accountId} />
+      <RefreshFooter time={data.updateTime} status={props.refreshStatus} accountId={data.accountId} />
     </ZStack>
   )
 }

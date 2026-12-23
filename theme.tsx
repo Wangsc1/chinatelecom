@@ -130,54 +130,19 @@ const accountBackground = {
   dark: accountGradient("#101D39", "#1B427C"),
 }
 
-// 桌面使用完整对角线，从左下深蓝过渡到右上亮蓝；首页卡片保留原来的渐变。
-function desktopGradient(base: string, mid: string, highlight: string) {
+const desktopBackground = C("#FFFFFF", "#242424")
+
+export function desktopPalette() {
+  const transparent = Widget.isTransparentMode || Widget.isBlurMode || Widget.isTransparentBackground
   return {
-    gradient: [
-      { color: base, location: 0 },
-      { color: mid, location: 0.54 },
-      { color: highlight, location: 1 },
-    ],
-    startPoint: { x: 0, y: 1 }, endPoint: { x: 1, y: 0 },
+    background: transparent ? undefined : desktopBackground,
+    text: FG, detail: SUB, warning: ORANGE, arrears: RED,
+    badge: BLUE, badgeFill: PILL_BG,
+    time: C("#60737D", "#A7BAC3"), divider: C(DIVIDER.light, "#404040"),
   }
 }
 
-const desktopBackground = {
-  light: desktopGradient("#06183E", "#12449F", "#1269DC"),
-  dark: desktopGradient("#040B20", "#102757", "#1055AD"),
-}
-
-const cardInk = {
-  whiteLogo: true,
-  background: desktopBackground,
-  text: "#FFFFFF",
-  detail: C("#F3F8FF", "#DDEBFF"),
-  warning: "#FFDBAC",
-  arrears: "#FFE0DF",
-  badge: "#FFFFFF",
-  badgeFill: "rgba(255,255,255,0.16)",
-  time: C("#E3EFFF", "#D3E5FF"),
-  divider: "rgba(255,255,255,0.20)",
-} as const
-
-const systemInk = {
-  whiteLogo: false,
-  background: undefined,
-  text: FG, detail: SUB, warning: ORANGE, arrears: RED,
-  badge: BLUE, badgeFill: PILL_BG,
-  time: C("#60737D", "#A7BAC3"), divider: DIVIDER,
-} as const
-
-export function desktopPalette() {
-  return Widget.isTransparentMode || Widget.isBlurMode || Widget.isTransparentBackground ? systemInk : cardInk
-}
-
-export function widgetIcon(row: Quota, whiteLogo: boolean) {
-  if (!whiteLogo) return row.tint
-  return row.tint === INDIGO ? "#E0D3FF" : row.tint === GREEN ? "#94FFE6" : "#B6E5FF"
-}
-
-export const accountMark = buildOfficialTelecomSvg("#FFFFFF", 384)
+const accountMark = buildOfficialTelecomSvg("#FFFFFF", 384)
 
 export function AccountBackdrop() {
   return (

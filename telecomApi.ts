@@ -75,6 +75,7 @@ export type LoadCarrierResult = {
   error: string | null
   unconfigured?: boolean
   retryable?: boolean
+  retryAt?: number
   decision: string
 }
 
@@ -200,7 +201,38 @@ function cacheFileNames(accountId: string) {
   return {
     file: `ct_data_${safeId}.json`,
     bak: `ct_data_${safeId}.bak.json`,
+    failure: `ct_data_${safeId}.failed.json`,
   }
+}
+
+export const RETRY_INTERVAL_MS = 15 * 60 * 1000
+
+// AppIntent 和小组件不共享内存。只记录失败时间和账号版本，不存接口原文或凭据。
+type RefreshFailure = { revision: string; at: number; retryable: boolean }
+
+export function noteRefreshFailure(account: TelecomAccount, at: number, retryable: boolean) {
+  const { cache } = loadChinaTelecomSettings()
+  if (!cache.enabled || cache.mode !== "auto" || !isCurrentAccount(account)) return
+  const failure: RefreshFailure = { revision: account.revision || "", at, retryable }
+  writeCacheSlot(cacheFileNames(account.id).failure, failure)
+  safeSetObject(`${dataCacheKeyForAccount(account.id)}:failed`, failure)
+}
+
+function clearFailure(id: string) {
+  removeSharedJsonFile(cacheFileNames(id).failure)
+  safeRemove(`${dataCacheKeyForAccount(id)}:failed`)
+}
+
+function lastFailure(account: TelecomAccount, updatedAt: number, now: number) {
+  const candidates = [readSharedJsonFile(cacheFileNames(account.id).failure),
+    safeGetObject(`${dataCacheKeyForAccount(account.id)}:failed`, null)]
+  let latest: RefreshFailure | undefined
+  for (const raw of candidates) {
+    const item = raw as RefreshFailure | null
+    if (!item || item.revision !== (account.revision || "") || typeof item.retryable !== "boolean") continue
+    if (Number.isFinite(item.at) && item.at > updatedAt && item.at <= now && item.at > (latest?.at ?? 0)) latest = item
+  }
+  return latest
 }
 
 function parseCacheEnvelope(raw: any, account: TelecomAccount): AccountCacheEnvelope | null {
@@ -251,10 +283,13 @@ function writeAccountCache(account: TelecomAccount, data: CarrierData, manual: b
     updatedAt: data.updatedAt ?? Date.now(), mobile: account.mobile, revision: account.revision || "", manual, data,
   }
   const written = writeCacheSlot(target, env)
-  return safeSetObject(dataCacheKeyForAccount(account.id), env) || written
+  const saved = safeSetObject(dataCacheKeyForAccount(account.id), env) || written
+  if (saved) clearFailure(account.id)
+  return saved
 }
 
 export function clearAccountCache(accountId: string, includeAuth = false) {
+  clearFailure(accountId)
   safeRemove(dataCacheKeyForAccount(accountId))
   const { file, bak } = cacheFileNames(accountId)
   removeSharedJsonFile(file, bak)
@@ -736,9 +771,21 @@ export async function loadAccountCarrierData(
     if (!hit) return { ...miss, error: "当前为「仅缓存」模式，但该账号尚无本地缓存", decision: "cache_only_miss" }
     return { data: hit.data, fromCache: true, stale: !fresh, error: null, decision: "cache_only_hit" }
   }
+  const failure = cfg.enabled && cfg.mode === "auto" && !options?.forceRefresh ? lastFailure(account, hit?.updatedAt ?? 0, now) : undefined
+  if (failure) {
+    const retryAt = failure.at + (failure.retryable ? RETRY_INTERVAL_MS : settings.refreshInterval * 60000)
+    if (now < retryAt) {
+      const fallback = cfg.allowStaleOnError && hit && isWithin(cfg.maxStaleMinutes * 60000, now, hit.updatedAt)
+      return {
+        data: fallback ? hit.data : null, fromCache: !!fallback, stale: !!fallback,
+        error: failure.retryable ? "上次刷新未成功，请点右下角重试" : "请检查账号或服务密码后重试",
+        retryable: failure.retryable, retryAt, decision: "manual_failed",
+      }
+    }
+  }
   // 仅网络模式紧随手动刷新产生的重绘使用刚刚取得的同一份结果，避免二次请求。
   const handoff = cfg.mode === "network_only" && hit?.manual && isWithin(10000, now, hit.updatedAt)
-  if (!options?.forceRefresh && hit && ((cfg.mode === "auto" && fresh) || handoff)) {
+  if (!failure && !options?.forceRefresh && hit && ((cfg.mode === "auto" && fresh) || handoff)) {
     return { data: hit.data, fromCache: true, stale: false, error: null, decision: handoff ? "manual_result" : "auto_cache_fresh" }
   }
   if (!account.mobile || !account.password) {

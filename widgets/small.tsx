@@ -1,6 +1,6 @@
 // 小号：为三项套餐和右下角刷新时间保留空间。
 import { HStack, Image, RoundedRectangle, Spacer, Text, VStack, Widget } from "scripting"
-import { TelecomLogo, widgetIcon, WidgetBar } from "../theme"
+import { TelecomLogo, WidgetBar } from "../theme"
 import type { LayoutProps } from "./medium"
 
 export function SmallLayout({ data, rows, remaining, colors }: LayoutProps) {
@@ -9,7 +9,7 @@ export function SmallLayout({ data, rows, remaining, colors }: LayoutProps) {
     <VStack alignment="leading" spacing={compact ? 2 : 3} padding={{ horizontal: 13, vertical: compact ? 8 : 10 }}
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
       <HStack spacing={4}>
-        <TelecomLogo white={colors.whiteLogo} size={compact ? 14 : 16} />
+        <TelecomLogo size={compact ? 14 : 16} />
         <Text font={11} fontWeight="semibold" foregroundStyle={colors.text} lineLimit={1} minScaleFactor={0.7}>
           {data.mobileMasked?.slice(-4) || "电信"}
         </Text>
@@ -25,7 +25,7 @@ export function SmallLayout({ data, rows, remaining, colors }: LayoutProps) {
       {rows.map((row) => (
         <VStack key={row.title} spacing={2} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
           <HStack spacing={4}>
-            <Image systemName={row.icon} font={10} foregroundStyle={widgetIcon(row, colors.whiteLogo)} frame={{ width: 12 }} widgetAccentable />
+            <Image systemName={row.icon} font={10} foregroundStyle={row.tint} frame={{ width: 12 }} widgetAccentable />
             <Text font={10} foregroundStyle={colors.detail} lineLimit={1} minScaleFactor={0.7}>
               {`${remaining ? "" : "已用"}${row.title.slice(0, 2)}`}
             </Text>

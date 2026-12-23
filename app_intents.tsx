@@ -2,7 +2,7 @@
 
 import { AppIntentManager, AppIntentProtocol, Widget } from "scripting"
 import { loadChinaTelecomSettings, loadTelecomAccounts } from "./settings"
-import { refreshAllAccounts } from "./telecomApi"
+import { noteRefreshFailure, refreshAllAccounts } from "./telecomApi"
 
 type RefreshIntentParams = { accountId?: string } | string | undefined
 const INTENT_REFRESH_BUDGET_MS = 7500
@@ -11,7 +11,8 @@ export const RefreshTelecomIntent = AppIntentManager.register({
   name: "RefreshTelecomIntent",
   protocol: AppIntentProtocol.AppIntent,
   perform: async (params: RefreshIntentParams) => {
-    const deadline = Date.now() + INTENT_REFRESH_BUDGET_MS
+    const started = Date.now()
+    const deadline = started + INTENT_REFRESH_BUDGET_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const { cache } = loadChinaTelecomSettings()
@@ -25,7 +26,15 @@ export const RefreshTelecomIntent = AppIntentManager.register({
       const timeout = new Promise<void>((resolve) => {
         timer = setTimeout(() => resolve(), remaining)
       })
-      await Promise.race([refreshAllAccounts(target ? [target] : accounts, deadline), timeout])
+      const requested = target ? [target] : accounts
+      const summary = await Promise.race([refreshAllAccounts(requested, deadline), timeout])
+      requested.forEach((account, i) => {
+        const result = summary ? summary.results[i] : undefined
+        if (!result || result.decision === "network_fail" || result.decision === "stale_fallback" ||
+            result.decision === "exception" || result.decision === "unconfigured") {
+          noteRefreshFailure(account, started, !result || !("retryable" in result) || result.retryable !== false)
+        }
+      })
     } finally {
       if (timer !== undefined) clearTimeout(timer)
       await Widget.reloadAll()

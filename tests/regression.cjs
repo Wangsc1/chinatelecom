@@ -985,7 +985,8 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       assert.equal(buttons[0].intent.accountId, a.id)
       assert.equal(buttons[0].buttonStyle, 'plain')
       const label = buttons[0].children
-      assert.deepEqual(label.props.frame, {width:60, height:32, alignment:'bottomTrailing'})
+      assert.deepEqual(label.props.frame, {width:76, height:44, alignment:'bottomTrailing'})
+      assert.deepEqual(buttons[0].contentShape, {kind:'interaction', shape:'rect'})
       assert.deepEqual(label.props.contentShape, {kind:'interaction', shape:'rect'})
       const [glyph] = collect(label, 'Image'), [stamp] = collect(label, 'Text')
       assert.equal(glyph.systemName, 'arrow.triangle.2.circlepath')
@@ -998,38 +999,19 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
       assert.deepEqual(accountBg.light.gradient.map(s => s.color), ['#102C66','#195FD0'])
       assert.deepEqual(accountBg.dark.gradient.map(s => s.color), ['#101D39','#1B427C'])
       const bg = node.props.widgetBackground
-      for (const scheme of ['light','dark']) {
-        assert.deepEqual(bg[scheme].startPoint, {x:0, y:1})
-        assert.deepEqual(bg[scheme].endPoint, {x:1, y:0})
-        assert.deepEqual(bg[scheme].gradient.map(s => s.location), [0,0.54,1])
-        const distance = stops => {
-          const rgb = stop => stop.color.slice(1).match(/../g).map(s => parseInt(s,16))
-          const a = rgb(stops[0]), b = rgb(stops.at(-1))
-          return Math.hypot(...a.map((v,i) => v - b[i]))
-        }
-        assert(distance(bg[scheme].gradient) > distance(accountBg[scheme].gradient))
-      }
-      assert.notDeepEqual(bg.light, bg.dark)
-      const [mark, content, footer] = node.props.children
+      assert.deepEqual(bg, {light:'#FFFFFF', dark:'#242424'})
+      assert.equal(node.props.alignment, 'bottomTrailing')
+      const [content, footer] = node.props.children
       const source = collect(load('theme').AccountBackdrop(), 'SVG')[0].code
       assert.equal(node.props.background, undefined)
       assert.equal(collect(node, 'EnvironmentValuesReader').length, 0)
-      assert.equal(mark.type, 'ZStack')
-      assert.equal(mark.props.children.type, 'SVG')
-      const logo = mark.props.children.props
-      assert.equal(logo.code, source)
-      assert.equal(logo.renderingMode, 'original')
-      assert.equal(logo.widgetAccentedRenderingMode, 'fullColor')
-      assert.equal(logo.frame.width, logo.frame.height)
-      assert(logo.frame.width > 50 && logo.frame.height < height)
-      assert.equal(logo.opacity, family === 'systemMedium' ? 0.18 : 0.25)
-      assert(logo.padding.top + logo.frame.height < height - 38)
-      assert.equal(collect(mark, 'Button').length, 0)
-      assert.equal(collect(content, 'SVG').length, 1)
+      assert.equal(collect(node, 'SVG').length, 1)
+      assert.notEqual(collect(node, 'SVG')[0].code, source)
+      assert.deepEqual(collect(node, 'SVG')[0].code, load('theme').TelecomLogo({}).props.code)
       const status = mount(renderer.WidgetStatusCard({title:'测试', message:'暂无数据'}))
-      assert.equal(status.props.widgetBackground, bg)
-      assert.equal(status.props.children[0].props.children.props.code, source)
-      assert(collect(node,'Text').some(p => p.foregroundStyle === '#FFFFFF'))
+      assert.deepEqual(status.props.widgetBackground, bg)
+      assert(!collect(status, 'SVG').some(p => p.code === source))
+      assert(collect(node,'Text').some(p => p.foregroundStyle === load('theme').FG))
       assert(!collect(node,'VStack').some(v => v.background?.type.name === 'Tide'))
       for (const mode of ['isBlurMode','isTransparentMode','isTransparentBackground']) {
         Widget[mode] = true
@@ -1037,18 +1019,18 @@ test('蓝潮各尺寸的刷新目标、进度、透明背景和锁屏数据取�
           const transparent = tree()
           assert.equal(transparent.props.widgetBackground, undefined)
           assert.equal(transparent.props.background, undefined)
-          assert.equal(transparent.props.children[0], null)
           assert(!collect(transparent, 'SVG').some(p => p.code === source))
           assert(!collect(transparent,'VStack').some(v => v.background?.type.name === 'Tide'))
           assert.deepEqual(collect(collect(transparent,'Button')[0].children,'Image')[0].foregroundStyle,
             {light:'#60737D',dark:'#A7BAC3'})
         } finally { delete Widget[mode] }
       }
-      assert.deepEqual(glyph.foregroundStyle, {light:'#E3EFFF',dark:'#D3E5FF'})
+      assert.deepEqual(glyph.foregroundStyle, {light:'#60737D',dark:'#A7BAC3'})
       assert.deepEqual(stamp.foregroundStyle, glyph.foregroundStyle)
       assert.equal(content.props.padding.bottom, 14)
       assert.equal(collect(content, 'Button').length, 0)
-      assert.deepEqual(collect(footer, 'HStack')[0].offset, {x:3, y:6})
+      assert.equal(footer.type, 'Button')
+      assert.deepEqual(collect(footer, 'HStack')[0].padding, {trailing:11,bottom:6})
       assert.match(text, remaining ? /70 分钟/ : /30 分钟/)
       if (family === 'systemSmall') {
         assert.match(text, /0001/)
@@ -1393,23 +1375,109 @@ test('分页窗口最多十格，只有未展示完的方向缩小两级，选�
   assert.equal(reloads, 0)
 })
 
-test('从 Widget.present 输出直接取得电信水印，序列化后无需执行任何环境回调', async t => {
+// 从渲染后的按钮取意图参数，而不是直接拼装账号 ID。
+function footer() {
+  const root = view.el.type(view.el.props)
+  const child = root.props.children.at(-1)
+  assert.equal(child.type.name, 'RefreshFooter')
+  return child.type(child.props)
+}
+
+test('从 Widget.present 确认桌面纯色背景、无水印、尾部刷新绑定当前账号', async t => {
   const a = reset()
   seed(a)
   t.after(() => { delete Widget.displaySize })
-  const source = collect(load('theme').AccountBackdrop(), 'SVG')[0].code
   for (const [family, width, height] of [['systemSmall',158,158],['systemMedium',338,158],
     ['systemLarge',338,354],['systemExtraLarge',714,342]]) {
     Widget.family = family
     Widget.displaySize = {width,height}
     await widget()
     const root = JSON.parse(JSON.stringify(view.el.type(view.el.props)))
-    const layer = root.props.children[0]
-    assert.equal(layer.props.children.type, 'SVG')
-    assert.equal(layer.props.children.props.code, source)
-    assert.equal(layer.props.alignment, family === 'systemExtraLarge' ? 'topLeading' : 'topTrailing')
-    assert.equal(root.props.children[1].type, 'VStack')
-    assert.equal(root.props.children[2].props.accountId, a.id)
+    assert.deepEqual(root.props.widgetBackground, {light:'#FFFFFF', dark:'#242424'})
+    assert.equal(root.props.children.length, 2)
+    assert.equal(root.props.children[0].type, 'VStack')
+    assert.equal(footer().props.intent.accountId, a.id)
     assert.equal(calls.length, 0)
   }
+})
+
+test('桌面双账号：点击真实按钮配置，单号 503 不吞失败，15 分钟后绕过旧 TTL，另一个正常更新', async t => {
+  const original = Date.now
+  let now = original()
+  Date.now = () => now
+  t.after(() => { Date.now = original })
+  const a = reset(2)
+  cfg.loadTelecomAccounts().forEach(acc => seed(acc, 2))
+  assert.equal(await widget(), 58)
+  const old = view.el.props.data.updatedAt
+  impl = h => h.token === 'sim1' ? {ok:false,status:503} : good(96)
+  await actions.perform(footer().props.intent)
+  assert.equal(calls.length, 2)
+  assert.equal(reloads, 1)
+  st.delete(ck(a.id) + ':failed')
+  assert.equal(await widget(), 15)
+  assert.equal(view.el.props.data.updatedAt, old)
+  assert.match(JSON.stringify(expand(footer())), /失败/)
+  Widget.parameter = '2'
+  assert.equal(await widget(), 60)
+  assert.equal(view.el.props.data.fee.balance, '96.00')
+  assert.equal(view.el.props.refreshStatus, undefined)
+  Widget.parameter = '1'
+  now += 5 * 60000
+  assert.equal(await widget(), 10)
+  assert.equal(calls.length, 2)
+  now += 10 * 60000
+  impl = () => good(37)
+  assert.equal(await widget(), 60)
+  assert.equal(calls.length, 3)
+  assert.equal(view.el.props.data.fee.balance, '37.00')
+  assert.equal(view.el.props.refreshStatus, undefined)
+  assert.equal(filesys.has('/group/ct_data_id1.failed.json'), false)
+})
+
+test('桌面无快照错误页可立即重试；仅缓存不联网，清理重置后不沿用失败标记', async () => {
+  const a = reset()
+  assert.equal(await widget(), 15)
+  assert.match(JSON.stringify(expand(footer())), /重试/)
+  await actions.perform(footer().props.intent)
+  assert.equal(await widget(), 15)
+  assert.equal(calls.length, 2)
+  impl = () => good(39)
+  await actions.perform(footer().props.intent)
+  assert.equal(await widget(), 60)
+  assert.equal(view.el.props.data.fee.balance, '39.00')
+  assert.equal(calls.length, 3)
+  st.get(root).cache.mode = 'cache_only'
+  await actions.perform(footer().props.intent)
+  await widget()
+  assert.match(JSON.stringify(expand(footer())), /仅缓存/)
+  assert.equal(calls.length, 3)
+  st.get(root).cache.mode = 'auto'
+  impl = () => ({ok:false,status:503})
+  await actions.perform(footer().props.intent)
+  api.clearAllTelecomCache(true)
+  assert(!st.has(ck(a.id) + ':failed'))
+  assert.equal(filesys.size, 0)
+})
+
+test('仅网络不受自动模式失败冷却限制，手动超时不得将已成功的账号标成失败', async t => {
+  const original = Date.now
+  let now = original()
+  Date.now = () => now
+  t.after(() => { Date.now = original })
+  const a = reset()
+  seed(a, 2)
+  await actions.perform({accountId:a.id})
+  assert.equal(await widget(), 15)
+  st.get(root).cache.mode = 'network_only'
+  impl = () => good(28)
+  now += 1000
+  await widget()
+  assert.equal(view.el.props.data.fee.balance, '28.00')
+  assert.equal(view.el.props.refreshStatus, undefined)
+  st.get(root).cache.mode = 'auto'
+  api.noteRefreshFailure(a, now - 1000, true)
+  assert.equal(await widget(), 60)
+  assert.equal(view.el.props.refreshStatus, undefined)
+  assert.equal(calls.length, 2)
 })
