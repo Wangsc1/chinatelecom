@@ -55,7 +55,7 @@ import {
   maskMobile,
   refreshAllAccounts,
 } from "./telecomApi"
-import { BLUE, FG, GREEN, INDIGO, ORANGE, PILL_BG, RED, SUB, TelecomLogo, ThinDivider, Tide, LinearBar, quotas, WIDGET_BG, type DC } from "./theme"
+import { BLUE, FG, GREEN, INDIGO, ORANGE, PILL_BG, RED, SUB, TelecomLogo, Tide, LinearBar, quotas, WIDGET_BG, type DC } from "./theme"
 
 declare const Dialog: any
 
@@ -652,17 +652,14 @@ function AdvancedSettingsPage(props: { onChanged: (next: ChinaTelecomSettings) =
 
 // ==================== 主页面 ====================
 
-type Reading = Pick<LoadCarrierResult, "data" | "stale"> & { error?: string | null; fromCache?: boolean }
+type Reading = Pick<LoadCarrierResult, "data" | "stale"> & { error?: string | null }
 
-function UsagePanel(props: { reading: Reading | null; remaining: boolean; onToggle: () => void; localOnly: boolean }) {
+function UsagePanel(props: { reading: Reading | null; remaining: boolean; localOnly: boolean }) {
   const { reading, remaining } = props
   const data = reading?.data
   if (!data) {
     return <StatusNotice text={reading?.error || (props.localOnly ? "仅缓存模式 · 暂无快照" : "暂无快照，轻点下方「立即刷新」查询")} icon="info.circle" color={SUB} />
   }
-  const age = Math.max(0, Math.floor((Date.now() - (data.updatedAt ?? Date.now())) / 60000))
-  const when = age >= 1440 ? `${Math.floor(age / 1440)} 天前` : data.updateTime
-  const source = reading?.stale ? "旧快照" : reading?.fromCache ? "缓存" : "更新"
   return (
     <VStack spacing={13}>
       {quotas(data, remaining).map((row) => (
@@ -677,18 +674,6 @@ function UsagePanel(props: { reading: Reading | null; remaining: boolean; onTogg
           {row.ratio != null ? <LinearBar tint={row.tint} ratio={row.ratio} /> : null}
         </VStack>
       ))}
-      <ThinDivider />
-      <HStack spacing={5}>
-        <Image systemName="clock" font={12} foregroundStyle={SUB} />
-        <Text font={12} monospacedDigit foregroundStyle={reading?.stale ? ORANGE : SUB}>{`${when} · ${source}`}</Text>
-        <Spacer minLength={2} />
-        <Button buttonStyle="plain" action={props.onToggle}>
-          <HStack spacing={4} foregroundStyle={BLUE}>
-            <Text font={12} fontWeight="semibold">{remaining ? "剩余 / 总量" : "已用 / 总量"}</Text>
-            <Image systemName="arrow.up.arrow.down" font={11} />
-          </HStack>
-        </Button>
-      </HStack>
     </VStack>
   )
 }
@@ -729,7 +714,7 @@ function SettingsView() {
   const snapshot = selected ? dashboardSnapshot(selected, settings.cache, settings.refreshInterval) : null
   const direct = selected && readings[selected.id]
   const reading = snapshot && (!direct || (direct.data && (snapshot.data.updatedAt ?? 0) > (direct.data.updatedAt ?? 0)))
-    ? { ...snapshot, fromCache: true } : direct || null
+    ? snapshot : direct || null
 
   function accountSwipe() {
     if (accounts.length < 2) return {}
@@ -896,7 +881,9 @@ function SettingsView() {
                       <Spacer />
                       <Image systemName="pencil" font={16} />
                     </HStack>
-                    <Text font={12}>{reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}</Text>
+                    <Text font={12}>
+                      {reading?.data?.fee.isArrear ? "账户余额（欠费）" : "剩余话费（元）"}{reading?.stale ? " · 旧快照" : ""}
+                    </Text>
                     <Text font={37} fontWeight="bold" lineLimit={1} minScaleFactor={0.55} monospacedDigit>
                       {reading?.data ? `¥${reading.data.fee.balance}` : "—"}
                     </Text>
@@ -907,8 +894,8 @@ function SettingsView() {
             <VStack frame={{ maxWidth: "infinity", alignment: "leading" }} contentShape="rect" {...accountSwipe()}>
               <ZStack animation={motion} clipped>
                 <VStack key={selected.id} transition={slide} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-                  <UsagePanel reading={reading} remaining={settings.showRemainRatio} localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"}
-                    onToggle={() => patchUi({ showRemainRatio: !settings.showRemainRatio })} />
+                  <UsagePanel reading={reading} remaining={settings.showRemainRatio}
+                    localOnly={settings.cache.enabled && settings.cache.mode === "cache_only"} />
                 </VStack>
               </ZStack>
             </VStack>
@@ -922,9 +909,15 @@ function SettingsView() {
           </Section>
         )}
         <Section header={<Text font={16} fontWeight="bold" foregroundStyle={FG}>桌面小组件</Text>}>
-          <Toggle value={settings.showRemainRatio} onChanged={(v: boolean) => patchUi({ showRemainRatio: v })}>
-            <SettingControlLabel icon="chart.pie.fill" title="显示剩余比例" fgColor={INDIGO} bgColor={ICON_BG.indigo} />
-          </Toggle>
+          <HStack spacing={6}>
+            <SettingControlLabel icon="chart.pie.fill" title="显示方式" fgColor={INDIGO} bgColor={ICON_BG.indigo} />
+            <Spacer minLength={0} />
+            <Picker title="显示方式" value={settings.showRemainRatio ? "remaining" : "used"} pickerStyle="segmented"
+              onChanged={(v: string) => patchUi({ showRemainRatio: v === "remaining" })}>
+              <Text tag="remaining">剩余</Text>
+              <Text tag="used">已用</Text>
+            </Picker>
+          </HStack>
           <HStack spacing={6} listRowSeparator="hidden">
             <SettingControlLabel icon="clock" title="刷新间隔" fgColor={BLUE} bgColor={ICON_BG.blue} />
             <Spacer minLength={0} />

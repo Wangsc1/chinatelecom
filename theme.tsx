@@ -48,24 +48,36 @@ export function quotas(data: CarrierData, remaining: boolean): Quota[] {
   return rows
 }
 
-// 与设计稿相同的双层光波，使用内联 SVG 避免下载或依赖运行时绘图库。
-function tideSvg(start: string, middle: string, end: string) {
-  const lines = Array.from({ length: 42 }, (_, i) =>
-    `<path d="M72 ${170+i} C187 ${153-i*3.1} 204 ${35+i*4} 284 ${64+i*1.1} S357 ${111-i*3.4} 406 ${42-i*2.7}" opacity="${(0.1+0.43*Math.sin(i/9)**4).toFixed(2)}"/>`,
-  ).join("")
-  const rays = Array.from({ length: 24 }, (_, i) =>
-    `<path d="M154 148 Q248 ${149-i*4} 369 ${9+i*3.7}" opacity="0.22"/>`,
-  ).join("")
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="420" viewBox="0 0 350 140">
-    <defs><linearGradient id="sea" x2="100%" y2="30%"><stop stop-color="${start}" offset="0"/><stop stop-color="${middle}" offset="0.54"/><stop stop-color="${end}" offset="1"/></linearGradient></defs>
-    <rect width="350" height="140" fill="url(#sea)"/>
-    <g fill="none" stroke="#B6EEFF" stroke-width="0.82">${lines}${rays}<circle cx="258" cy="69" r="7" opacity="0.4"/></g>
-    <circle cx="258" cy="69" r="3" fill="white"/><circle cx="313" cy="102" r="2" fill="white"/></svg>`
+// 将弧面留在右侧，避免缩放到短标题栏时遮挡号码和余额。
+function tideSvg(start: string, middle: string, end: string, light: string, glass: string) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="420" viewBox="0 0 350 140" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="base" x1="0%" y1="0%" x2="100%" y2="36%">
+        <stop offset="0" stop-color="${start}"/><stop offset="0.64" stop-color="${middle}"/>
+        <stop offset="1" stop-color="${end}"/>
+      </linearGradient>
+      <linearGradient id="arc" x1="10%" y1="94%" x2="91%" y2="7%">
+        <stop offset="0" stop-color="${light}" stop-opacity="0.72"/>
+        <stop offset="0.53" stop-color="${glass}" stop-opacity="0.34"/>
+        <stop offset="1" stop-color="${end}" stop-opacity="0.05"/>
+      </linearGradient>
+      <linearGradient id="rim" x1="10%" y1="50%" x2="98%" y2="72%">
+        <stop offset="0" stop-color="${light}" stop-opacity="0.04"/>
+        <stop offset="0.72" stop-color="${glass}" stop-opacity="0.28"/>
+        <stop offset="1" stop-color="${light}" stop-opacity="0.65"/>
+      </linearGradient>
+    </defs>
+    <rect width="350" height="140" fill="url(#base)"/>
+    <path d="M174 151 C180 67 266 -5 375 -9 L375 32 C289 31 230 84 219 151Z" fill="url(#arc)"/>
+    <path d="M174 151 C180 67 266 -5 375 -9" fill="none" stroke="${light}" stroke-opacity="0.28" stroke-width="0.8"/>
+    <path d="M118 160 C226 153 319 87 313 -23 L368 -23 C376 108 275 166 171 174Z" fill="url(#rim)"/>
+    <path d="M118 160 C226 153 319 87 313 -23" fill="none" stroke="${light}" stroke-opacity="0.38" stroke-width="0.8"/>
+  </svg>`
 }
 
 const tide = {
-  light: tideSvg("#113CC3", "#1062F2", "#258EED"),
-  dark: tideSvg("#162D72", "#164AB1", "#1A7FCE"),
+  light: tideSvg("#102C66", "#164FAA", "#183F95", "#A4ECFF", "#6EAEFF"),
+  dark: tideSvg("#101D39", "#163462", "#11284F", "#559FD5", "#617FDC"),
 }
 
 export function Tide() {

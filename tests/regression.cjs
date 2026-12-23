@@ -296,8 +296,12 @@ test('首页、版本、刷新档位和七种布局', async () => {
   assert.equal(cfg.APP_VERSION, require('../script.json').version)
   const sections = collect(render(), 'Section');
   assert.equal(sections.length, 3)
-  const [toggle, time, actionsRow] = sections[1].children
-  assert.equal(toggle.props.children.props.title, '显示剩余比例')
+  const [display, time, actionsRow] = sections[1].children
+  assert.equal(collect(display, 'SettingControlLabel')[0].title, '显示方式')
+  const style = collect(display, 'Picker')[0]
+  assert.equal(style.title, '显示方式')
+  assert.equal(style.pickerStyle, 'segmented')
+  assert.deepEqual(style.children.map(el => el.props.children), ['剩余', '已用'])
   const picker = collect(time, 'Picker')[0]
   assert.equal(picker.title, '刷新间隔')
   assert.equal(picker.pickerStyle, 'segmented')
@@ -845,12 +849,12 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   const panel = collect(page, 'UsagePanel')[0]
   const usage = collect(page, 'ZStack').find(stack => stack.children?.props.children?.type?.name === 'UsagePanel')
   assert.deepEqual(collect(usage.children.props.children.type(panel), 'LinearBar').map(x => x.ratio), [0.75, 0.8])
-  panel.onToggle()
+  collect(page, 'Picker').find(p => p.title === '显示方式').onChanged('used')
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
   assert.match(JSON.stringify(expand(page)), /1 GB/)
   assert.match(JSON.stringify(expand(page)), /20 分钟/)
-  collect(page, 'Picker')[0].onChanged(120)
+  collect(page, 'Picker').find(p => p.title === '刷新间隔').onChanged(120)
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 120)
   assert.equal(calls.length, 2)
@@ -998,6 +1002,31 @@ test('切号时话费和套餐按同一方向推入；越界、纵滑、刷新�
   button(page, '立即刷新').action()
   await flush()
   check(2, 'id1', 'leading')
-  collect(page, 'UsagePanel')[0].onToggle()
+  collect(page, 'Picker').find(p => p.title === '显示方式').onChanged('used')
   check(2, 'id1', 'leading')
+})
+
+test('看板无时间底栏，显示方式沿用旧设置并双向同步到小组件', async () => {
+  const account = reset(1, { mode: 'auto', ttlPolicy: 'fixed', ttlMinutesFixed: 120 }, 180)
+  impl = () => good()
+  await api.loadAccountCarrierData(account)
+  st.get(root).showRemainRatio = false
+  const before = cfg.loadChinaTelecomSettings()
+  const display = page => collect(page, 'Picker').find(p => p.title === '显示方式')
+  for (const [value, amount] of [['used', '30 分钟'], ['remaining', '70 分钟'], ['used', '30 分钟']]) {
+    const page = render()
+    assert.equal(display(page).value, value)
+    const card = collect(page, 'Section')[0].children
+    const text = JSON.stringify(expand(card))
+    assert(text.includes(amount))
+    assert.doesNotMatch(text, /\d\d:\d\d|剩余 \/ 总量|已用 \/ 总量/)
+    const panel = collect(page, 'ZStack').find(stack => stack.children?.props.children?.type?.name === 'UsagePanel').children.props.children
+    assert.equal(collect(panel.type(panel.props), 'Button').length, 0)
+    assert.equal(await widget(), 180)
+    assert(JSON.stringify(expand(view.el)).includes(amount))
+    if (reloads < 2) display(page).onChanged(value === 'used' ? 'remaining' : 'used')
+  }
+  assert.equal(reloads, 2)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(cfg.loadChinaTelecomSettings(), before)
 })
