@@ -307,7 +307,7 @@ test('首页、版本、刷新档位和七种布局', async () => {
   assert.deepEqual(labels.map(el => el.props.title), ['预览桌面小组件', '刷新间隔', '立即刷新桌面小组件'])
   const rows = labels.map(el => el.type(el.props))
   assert.deepEqual(rows.map(row => collect(row, 'Image').map(im => im.systemName)), [
-    ['rectangle.split.2x1', 'chevron.right'], ['clock'], ['arrow.clockwise']
+    ['rectangle.split.2x1', 'chevron.right'], ['clock', 'chevron.up.chevron.down'], ['arrow.clockwise']
   ])
   assert.deepEqual(rows.map(row => collect(row, 'Image')[0].foregroundStyle.light), ['#4175DF','#D47B18','#079988'])
   assert.deepEqual(rows.map(row => collect(row, 'Image')[0].foregroundStyle.dark), ['#8EAFFF','#F7B564','#4DDAC0'])
@@ -317,11 +317,8 @@ test('首页、版本、刷新档位和七种布局', async () => {
   assert.equal(style.title, '显示方式')
   assert.equal(style.pickerStyle, 'segmented')
   assert.deepEqual(style.children.map(el => el.props.children), ['剩余', '已用'])
-  const picker = collect(time, 'Picker')[0]
-  assert.equal(picker.label.props.title, '刷新间隔')
-  assert.equal(picker.pickerStyle, 'menu')
-  assert.deepEqual(picker.children.map(el => el.props.tag), ['60','120','180'])
-  assert.deepEqual(picker.children.map(el => el.props.children), ['1小时','2小时','3小时'])
+  assert.equal(time.type, 'Menu')
+  assert.deepEqual(time.props.children.map(el => el.props.title), ['1小时','2小时','3小时'])
   assert.equal(collect(sections[2].children, 'SettingIconRow')[0].title, '缓存与高级')
   assert.deepEqual(cfg.REFRESH_OPTIONS.map(o => o.value), [60, 120, 180]);
   impl = async h => good(h.token === 'sim1' ? 11 : 22)
@@ -905,7 +902,7 @@ test('看板切换双账号、切换用量口径与间隔，七种预览默认�
   assert.equal(cfg.loadChinaTelecomSettings().showRemainRatio, false)
   assert.match(JSON.stringify(expand(accountCard(page))), /1 GB/)
   assert.match(JSON.stringify(expand(accountCard(page))), /20 分钟/)
-  collect(page, 'Picker').find(p => p.label?.props.title === '刷新间隔').onChanged('120')
+  button(page, '2小时').action()
   redraw()
   assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 120)
   assert.equal(calls.length, 2)
@@ -1291,16 +1288,44 @@ test('无箭头卡片进入对应账号；失败和取消停留，保存及确�
   }
 })
 
+test('桌面小组件三行：整行标签包含左右留白、图标、文字与空白，单行只有一个交互入口', () => {
+  for (const count of [0, 2]) {
+    reset(count)
+    const rows = collect(render(), 'Section').find(s => s.header?.props.children === '桌面小组件').children
+    assert.deepEqual(rows.map(row => row.type), ['Button', 'Menu', 'Button'])
+    for (const {props} of rows) {
+      assert.equal(props.listRowInsets, 0)
+      assert.deepEqual(props.contentShape, {kind:'interaction', shape:'rect'})
+      const label = props.label ?? props.children
+      const content = label.type(label.props)
+      assert.equal(content.props.frame.maxWidth, 'infinity')
+      assert(content.props.frame.minHeight >= 44)
+      assert(content.props.padding.horizontal > 0)
+      assert.deepEqual(content.props.contentShape, props.contentShape)
+      assert.equal(collect(content, 'Spacer').length, 1)
+      for (const control of ['Button','Picker','Menu']) assert.equal(collect(content, control).length, 0)
+    }
+  }
+})
+
 test('AI 同款小组件设置：恢复原刷新间隔，切换重载，刷新时三行禁用，结束后恢复', async () => {
   reset(1, {}, 180)
   const rows = page => collect(page, 'Section')[1].children.map(el => el.props)
   let page = render()
-  assert.equal(rows(page)[1].value, '180')
-  for (const minutes of ['60', '120', '180']) {
-    rows(page)[1].onChanged(minutes)
+  function checkInterval(hours) {
+    const {label, children} = rows(page)[1]
+    const title = `${hours}小时`
+    assert.equal(collect(label.type(label.props), 'Text').at(-1).children, title)
+    assert.deepEqual(children.filter(el => el.props.systemImage === 'checkmark').map(el => el.props.title), [title])
+    assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, hours * 60)
+  }
+  checkInterval(3)
+  button(page, '3小时').action()
+  assert.equal(reloads, 0)
+  for (const hours of [1, 2, 3]) {
+    button(page, `${hours}小时`).action()
     page = render(screen, false)
-    assert.equal(rows(page)[1].value, minutes)
-    assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, Number(minutes))
+    checkInterval(hours)
   }
   assert.equal(reloads, 3)
   assert.equal(calls.length, 0)
@@ -1312,7 +1337,7 @@ test('AI 同款小组件设置：恢复原刷新间隔，切换重载，刷新�
   assert(loading.every(row => row.disabled))
   assert.equal(loading[2].children.props.title, '正在刷新桌面小组件…')
   assert.equal(loading[0].contextMenu, undefined)
-  loading[1].onChanged('60')
+  button(loading[1].children, '1小时').action()
   loading[2].action()
   assert.equal(cfg.loadChinaTelecomSettings().refreshInterval, 180)
   assert.equal(calls.length, 1)
